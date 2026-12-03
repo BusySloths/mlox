@@ -30,6 +30,23 @@ Ubuntu servers currently expose the system journal. The optional `--label`
 selects a source for either service or server logs.
 The former positional project argument is replaced by `--project`.
 
+### Available templates
+
+List all available server or service templates before adding infrastructure:
+
+```sh
+mlox server templates
+mlox service templates
+mlox --output json service templates
+```
+
+These commands require no project or password. Normal output is a table of
+template IDs and paths, including installed plugins. Use a server template's
+path with `server add --server-template`, or a service template's ID with
+`service add --template-id`. JSON output uses `data.configs`, with `id` and
+`path` for each template. The existing `server configs list` and
+`service configs list` commands remain available.
+
 ### Temporary firewall access
 
 The Security tab's Firewall section can grant this computer access to every

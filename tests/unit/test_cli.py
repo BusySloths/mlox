@@ -387,6 +387,58 @@ def test_service_configs_list_outputs(monkeypatch):
     assert "services/svc.yaml" in result.stdout
 
 
+@pytest.mark.parametrize("kind", ["server", "service"])
+@pytest.mark.parametrize("as_json", [False, True])
+@pytest.mark.parametrize("empty", [False, True])
+def test_templates_discover_configs_without_project(monkeypatch, tmp_path, kind, as_json, empty):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("MLOX_PROJECT_PATH", raising=False)
+    monkeypatch.delenv("MLOX_PROJECT_PASSWORD", raising=False)
+    open_project = mock.Mock(side_effect=AssertionError("Templates must not open a project"))
+    monkeypatch.setattr(ProjectWorkspace, "open", open_project)
+    # Exercise the workspace/use-case path, including every discovered template.
+    configs = [] if empty else [
+        SimpleNamespace(id="builtin", path="builtin/config.yaml"),
+        SimpleNamespace(id="plugin", path="plugin/config.yaml"),
+    ]
+    discover = mock.Mock(return_value=configs)
+    monkeypatch.setattr(f"mlox.project.workspace.load_all_{kind}_configs", discover)
+
+    prefix = ["--output", "json"] if as_json else []
+    result = runner.invoke(cli.app, [*prefix, kind, "templates"])
+
+    assert result.exit_code == 0, result.stdout
+    discover.assert_called_once_with()
+    open_project.assert_not_called()
+    if as_json:
+        payload = json.loads(result.stdout)
+        assert payload["success"] is True
+        assert payload["data"]["configs"] == [
+            {"id": config.id, "path": config.path} for config in configs
+        ]
+    elif empty:
+        assert f"No {kind} configs found." in result.stdout
+    else:
+        assert f"{kind.title()} Templates" in result.stdout
+        assert "| ID" in result.stdout
+        assert "| Path" in result.stdout
+        for config in configs:
+            assert config.id in result.stdout
+            assert config.path in result.stdout
+
+
+@pytest.mark.parametrize("kind", ["server", "service"])
+def test_templates_are_discoverable_in_help_and_schema(kind):
+    result = runner.invoke(cli.app, [kind, "--help"])
+    assert result.exit_code == 0
+    assert "templates" in result.stdout
+    result = runner.invoke(cli.app, ["schema"])
+    assert result.exit_code == 0
+    group = next(c for c in json.loads(result.stdout)["cli"]["commands"] if c["path"][-1] == kind)
+    command = next(c for c in group["commands"] if c["path"][-1] == "templates")
+    assert not any(p["name"] in {"project", "password"} for p in command["parameters"])
+
+
 def _fake_textual_serve(monkeypatch):
     import types
 

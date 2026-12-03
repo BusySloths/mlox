@@ -15,6 +15,13 @@ from mlox.cli.rendering.results import (
 
 
 SERVICE_COMMANDS = (
+    WorkspaceCommand(
+        name="templates",
+        method="list_service_configs",
+        help="List all available service templates without opening a project.",
+        renderer=config_table_renderer("Service Templates"),
+        scope="class",
+    ),
     WorkspaceCommand(name="proxy-routes", method="list_proxy_routes", help="List routes on a Docker reverse proxy.",
         parameters=(CliParameter("name", "Proxy service name"),), renderer=render_inspection),
     WorkspaceCommand(name="proxy-route-add", method="add_proxy_route", help="Add a live route to a Docker reverse proxy.",
