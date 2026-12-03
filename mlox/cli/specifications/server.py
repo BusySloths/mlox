@@ -22,6 +22,13 @@ def _server_template_path(value: str) -> str:
 
 SERVER_COMMANDS = (
     WorkspaceCommand(
+        name="templates",
+        method="list_server_configs",
+        help="List all available server templates without opening a project.",
+        renderer=config_table_renderer("Server Templates"),
+        scope="class",
+    ),
+    WorkspaceCommand(
         name="logs", method="server_logs", help="Show recent server logs.",
         parameters=(
             CliParameter("ip", "Server IP, unique suffix, or bundle name", kind="argument"),
