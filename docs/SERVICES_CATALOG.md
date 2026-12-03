@@ -67,11 +67,11 @@ The authoritative, exhaustive list of services and servers bundled with MLOX. Ge
 |---------|---------|----------|-------------|
 | **Connector Backend** | 0.1.0 | connector | Virtual backend for externally hosted connector services. |
 | **Localhost** | 0.1.0 | local | Localhost server for development and testing. |
-| **Ubuntu (Docker)** | 24.04 | docker | Ubuntu with Docker backend. |
+| **Ubuntu (Docker)** | 24.04 | backend_updatable, docker | Ubuntu with Docker backend. |
 | **Ubuntu (Kubernetes, K3S)** | 24.04 | kubernetes | Ubuntu with Kubernetes-K3S backend. |
 | **Ubuntu (Native)** | 24.04 | native | Ubuntu with Native backend. |
 | **Ubuntu (no setup)** | 24.04 | native | Ubuntu with pre-configured access. |
-| **Ubuntu Multipass VM (Docker)** | 24.04 | docker | Ubuntu Multipass VM with Docker backend. |
+| **Ubuntu Multipass VM (Docker)** | 24.04 | backend_updatable, docker | Ubuntu Multipass VM with Docker backend. |
 | **Ubuntu Multipass VM (Kubernetes, K3S)** | 24.04 | kubernetes | Ubuntu Multipass VM with Kubernetes-K3S backend. |
 | **Ubuntu Multipass VM (Native)** | 24.04 | native | Ubuntu Multipass VM with Native backend. |
 
