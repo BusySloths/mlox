@@ -54,9 +54,6 @@ from mlox.logs import LogSource
 # Re-export contracts to preserve existing imports.
 from mlox.contracts.servers import (
     ServerCapability,
-    AbstractUpdatableServer,
-    AbstractSystemUpdatableServer,
-    AbstractBackendUpdatableServer,
     AbstractLogServer,
     AbstractHealthServer,
     AbstractGitServer,
@@ -69,6 +66,16 @@ from mlox.contracts.servers import (
     AbstractKubernetesServer,
     AbstractLocalServer,
     AbstractConnectorServer,
+)
+# Public update contracts are also available through this compatibility facade.
+from mlox.contracts.servers import (  # noqa: F401
+    AbstractUpdatableServer,
+    AbstractSystemUpdatableServer,
+    AbstractBackendUpdatableServer,
+    PackageUpdate,
+    UpdateFix,
+    UpdateReport,
+    supported_update_scopes,
 )
 from mlox.contracts.servers.health import (
     SERVER_HEALTHY_STATES,

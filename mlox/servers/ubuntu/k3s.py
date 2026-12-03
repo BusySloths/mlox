@@ -61,7 +61,8 @@ class UbuntuK3sServer(
         return []
 
     def update_backend_note(self) -> str:
-        return "K3s runtime updates require a coordinated cluster upgrade and are not supported here. System APT updates remain available."
+        return ("K3s runtime updates require a coordinated cluster upgrade and are not supported here. "
+                "System APT updates remain available.")
 
     def __post_init__(self):
         super().__post_init__()
