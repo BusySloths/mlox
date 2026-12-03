@@ -889,10 +889,9 @@ ModelCallResultDialog {
 #firewall-summary {
   width: 1fr;
   height: auto;
-  min-height: 3;
-  max-height: 6;
+  min-height: 1;
   margin-bottom: 1;
-  content-align: left middle;
+  content-align: left top;
 }
 
 #firewall-selected-server {
@@ -1227,7 +1226,8 @@ ModelCallResultDialog {
 #security-sections,
 #security-firewall-section,
 #security-tunnels-section,
-#security-tests-section {
+#security-tests-section,
+#security-updates-section {
   height: 1fr;
   width: 1fr;
 }
@@ -1256,6 +1256,12 @@ ModelCallResultDialog {
 
 #security-test-results {
   height: 1fr;
+}
+
+#security-test-firewall {
+  height: auto;
+  margin-bottom: 1;
+  color: #f4c85aff;
 }
 
 #operations-team-tab,

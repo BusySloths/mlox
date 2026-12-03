@@ -152,3 +152,18 @@ def render_models(result: OperationResult[Any]) -> None:
         rows,
         title="Models",
     )
+
+
+def render_updates(result):
+    import typer
+    typer.echo(result.message)
+    if not result.data:
+        return
+    scopes = [scope for scope in ("system", "backend") if result.data.get(f"{scope}_supported")]
+    if scopes:
+        typer.echo(f"Supported updates: {', '.join(scopes)}")
+    for package in result.data["packages"]:
+        held = " [held]" if package["held"] else ""
+        typer.echo(f"{package['scope']:8} {package['name']}  {package['installed']} -> {package['candidate']}{held}")
+    for fix in result.data["fixes"]:
+        typer.echo(f"Fix ({fix['phase']}): {fix['description']}")

@@ -1,5 +1,9 @@
 """Public capability contracts."""
 
+from .updates import (
+    AbstractUpdatableServer, AbstractSystemUpdatableServer, AbstractBackendUpdatableServer,
+    PackageUpdate, UpdateFix, UpdateReport, supported_update_scopes,
+)
 from .capabilities import ServerCapability
 from .health import (
     AbstractLogServer,
@@ -22,6 +26,13 @@ from .backends import (
 
 __all__ = [
     "ServerCapability",
+    "AbstractUpdatableServer",
+    "AbstractSystemUpdatableServer",
+    "AbstractBackendUpdatableServer",
+    "supported_update_scopes",
+    "PackageUpdate",
+    "UpdateFix",
+    "UpdateReport",
     "AbstractLogServer",
     "AbstractHealthServer",
     "AbstractGitServer",

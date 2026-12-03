@@ -28,6 +28,7 @@ groups:
       k3s: null
 capabilities:
   server:
+  - system_updatable
   - logs
   - health
   - git

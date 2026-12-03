@@ -112,6 +112,7 @@ def _new_docker_server() -> UbuntuDockerServer:
 
 def test_ubuntu_server_capabilities():
     assert UbuntuNativeServer.capabilities == {
+        ServerCapability.SYSTEM_UPDATABLE,
         ServerCapability.TUNNEL,
         ServerCapability.LOGS,
         ServerCapability.GIT,
@@ -121,6 +122,8 @@ def test_ubuntu_server_capabilities():
         ServerCapability.NATIVE,
     }
     assert UbuntuDockerServer.capabilities == {
+        ServerCapability.BACKEND_UPDATABLE,
+        ServerCapability.SYSTEM_UPDATABLE,
         ServerCapability.TUNNEL,
         ServerCapability.LOGS,
         ServerCapability.HEALTH,
@@ -131,6 +134,7 @@ def test_ubuntu_server_capabilities():
         ServerCapability.DOCKER,
     }
     assert UbuntuK3sServer.capabilities == {
+        ServerCapability.SYSTEM_UPDATABLE,
         ServerCapability.TUNNEL,
         ServerCapability.LOGS,
         ServerCapability.HEALTH,

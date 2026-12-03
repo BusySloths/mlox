@@ -297,7 +297,7 @@ class FirewallPanel(Static):
         workspace = getattr(self.app, "workspace", None)
         infra = getattr(workspace, "infrastructure", None)
         self._set_loading(True)
-        self.summary.update(Panel(Text("Loading firewall status..."), title="Firewall"))
+        self.summary.update(Text("Updating firewall status…", style="bold yellow"))
         self.detail.update(self._help_panel())
 
         def load_firewalls() -> None:
@@ -317,7 +317,7 @@ class FirewallPanel(Static):
             return
         if not result.success:
             self.summary.update(
-                Panel(Text(result.message, style="bold red"), title="Firewall")
+                Text(result.message, style="bold red")
             )
             return
 

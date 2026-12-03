@@ -67,6 +67,16 @@ from mlox.contracts.servers import (
     AbstractLocalServer,
     AbstractConnectorServer,
 )
+# Public update contracts are also available through this compatibility facade.
+from mlox.contracts.servers import (  # noqa: F401
+    AbstractUpdatableServer,
+    AbstractSystemUpdatableServer,
+    AbstractBackendUpdatableServer,
+    PackageUpdate,
+    UpdateFix,
+    UpdateReport,
+    supported_update_scopes,
+)
 from mlox.contracts.servers.health import (
     SERVER_HEALTHY_STATES,
     SENSITIVE_HEALTH_KEY_PARTS,

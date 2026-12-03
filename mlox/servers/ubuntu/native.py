@@ -9,7 +9,8 @@ from typing import Dict, Any, ClassVar
 from mlox.executors import TaskGroup
 from mlox.firewall import FirewallPolicy, FirewallPolicyRule, FirewallStatus
 from mlox.execution.firewall_policy import validate_ssh_policy
-from mlox.contracts.servers import AbstractTunnelServer
+from mlox.contracts.servers import AbstractTunnelServer, AbstractSystemUpdatableServer
+from mlox.servers.ubuntu.updates import UbuntuUpdatesMixin
 from mlox.servers.ubuntu.firewall import parse_firewall_status
 from mlox.servers.ubuntu.firewall_grants import observed_ssh_client, parse_grant_listing, render_grant_mutation, render_list_grants
 from mlox.firewall_grants import FirewallAccessGrant
@@ -33,6 +34,8 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class UbuntuNativeServer(
+    UbuntuUpdatesMixin,
+    AbstractSystemUpdatableServer,
     AbstractServer,
     AbstractGitServer,
     AbstractFirewallServer,
@@ -42,6 +45,7 @@ class UbuntuNativeServer(
     AbstractTunnelServer,
 ):
     capabilities: ClassVar[set[ServerCapability]] = {
+        ServerCapability.SYSTEM_UPDATABLE,
         ServerCapability.GIT,
         ServerCapability.FIREWALL,
         ServerCapability.TUNNEL,
@@ -559,11 +563,21 @@ class UbuntuNativeServer(
             self.exec.firewall_down(conn)
 
     def firewall_status(self) -> FirewallStatus:
-        with self.get_server_connection() as conn:
-            status = parse_firewall_status(self.exec.firewall_status(conn))
-            if status.active is True:
+        # A status probe is read-only. Reopen the SSH connection when sudo or
+        # the remote command flakes out so a transient connection failure does
+        # not leave the TUI showing an unknown firewall state until next refresh.
+        status = None
+        for attempt in range(3):
+            with self.get_server_connection() as conn:
+                raw = self.exec.firewall_status(conn)
+            status = parse_firewall_status(raw)
+            if raw is not None or attempt == 2:
+                break
+        assert status is not None
+        if status.active is True:
+            with self.get_server_connection() as conn:
                 try:
                     status = replace(status, temporary_grants=parse_grant_listing(self._run_grant_script(conn, render_list_grants())))
                 except Exception:
                     pass  # Preserve the firewall status; the grant list remains unknown.
-            return status
+        return status

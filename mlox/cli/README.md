@@ -166,3 +166,14 @@ on the server and take effect without restarting SSH. They update the remote
 account, not the saved project state. The corresponding workspace methods are
 `add_server_ssh_key(ip=..., public_key=...)` and
 `remove_server_ssh_key(ip=..., public_key=...)`.
+
+### Server updates
+
+Use `mlox server update-check SERVER` to refresh metadata and list system and
+backend package candidates. `mlox server update SERVER` applies system updates;
+`--scope backend` selects Docker packages, and `--scope all` includes both.
+Scope support follows `system_updatable` and `backend_updatable`; K3s and Native
+accept only system updates. Repeat `--package NAME` to select individual packages. Holds are respected,
+compatibility fixes run automatically, and reboot requirements are reported.
+See [server updates](../../docs/SERVER_UPDATES.md) for supported targets,
+transaction behavior, and the distinction between updates and future upgrades.

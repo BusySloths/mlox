@@ -27,6 +27,7 @@ groups:
     docker: null
 capabilities:
   server:
+  - system_updatable
   - logs
   - health
   - git
@@ -36,6 +37,7 @@ capabilities:
   - tunnel
   backend:
   - docker
+  - backend_updatable
 build:
   class_name: mlox.servers.ubuntu.docker.UbuntuDockerServer
   params:

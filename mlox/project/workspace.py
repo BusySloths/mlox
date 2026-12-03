@@ -702,6 +702,18 @@ class ProjectWorkspace:
             return OperationResult(False, 5, "Server not found or identifier is ambiguous.")
         return self._mutate(lambda: firewall.update_firewall_draft_source(bundle, source, remove=remove))
 
+    def check_server_updates(self, *, ip: str) -> OperationResult[dict[str, Any]]:
+        """Refresh package metadata and list system/backend updates separately."""
+        from mlox.application.use_cases.updates import server_updates
+        return server_updates(self._state, ip=ip)
+
+    def apply_server_updates(
+        self, *, ip: str, scope: str = "system", packages: list[str] | None = None,
+    ) -> OperationResult[dict[str, Any]]:
+        """Update installed packages in the selected scope, including compatibility fixes."""
+        from mlox.application.use_cases.updates import server_updates
+        return server_updates(self._state, ip=ip, apply=True, scope=scope, packages=packages)
+
     def server_logs(
         self, *, ip: str, label: str | None = None, tail: int = 200
     ) -> OperationResult[ServiceLogsData]:

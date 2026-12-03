@@ -29,3 +29,9 @@ listing, terminal launch, and service TUI handler resolution go through
 The TUI is a stateful frontend adapter. Keep deployment logic, persistence,
 configuration loading, and external process launches outside widgets and
 screens; expose those operations through `mlox.application` use cases.
+
+Security → Updates lists installed/candidate package versions separately for
+system and backend packages. Check a server, select a scope and optional package
+names, then apply updates. The scope selector offers only supported capabilities:
+System for Native/K3s, plus Backend and Both for Docker. Compatibility steps, holds, and reboot requirements
+are shown. See [server updates](../../docs/SERVER_UPDATES.md) for provider support.

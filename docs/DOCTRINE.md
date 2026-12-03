@@ -172,6 +172,9 @@ commitments. Infrastructure ownership and operational authority stay with you.
   updates, version upgrades, and migrations with compatibility checks.
   - Include data/configuration migration, backups, post-change verification,
     and rollback or documented recovery when changes cannot be reversed.
+  - Scoped Ubuntu system and Docker backend repository-package maintenance is
+    implemented; see [server package updates](SERVER_UPDATES.md). Release
+    migrations and coordinated K3s runtime upgrades remain planned.
 - **Project knowledge base.** Shipped; extend with named markdown templates,
   Obsidian import/export, and an agent/LLM chat surface.
   - Related issues: [#100](https://github.com/BusySloths/mlox/issues/100).
@@ -230,7 +233,7 @@ commitments. Infrastructure ownership and operational authority stay with you.
 - **Security audit & testing.** Provide project and server security assessments
   that combine exposure, firewall, configuration, and service-security checks
   into actionable findings with evidence, severity, and suggested remediation.
-  - An initial low-rate TCP reachability check for a fixed set of common ports
+  - A low-rate TCP reachability check for common and registered service ports
     is available for a selected server in the TUI Security area. It is not a
     vulnerability scanner. Broader assessment remains: explicit target and
     protocol scope, IPv4 and IPv6 coverage, identified scan vantage points,

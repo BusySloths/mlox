@@ -8,6 +8,7 @@ from mlox.executors import TaskGroup
 from mlox.firewall import FirewallPolicy
 from mlox.server import AbstractDockerServer, AbstractHealthServer, ServerCapability
 from mlox.servers.ubuntu.native import UbuntuNativeServer
+from mlox.contracts.servers import AbstractBackendUpdatableServer
 
 # Configure logging (optional, but recommended)
 logging.basicConfig(
@@ -18,9 +19,11 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class UbuntuDockerServer(
-    UbuntuNativeServer, AbstractHealthServer, AbstractDockerServer
+    UbuntuNativeServer, AbstractHealthServer, AbstractDockerServer, AbstractBackendUpdatableServer
 ):
     capabilities: ClassVar[set[ServerCapability]] = {
+        ServerCapability.SYSTEM_UPDATABLE,
+        ServerCapability.BACKEND_UPDATABLE,
         ServerCapability.HEALTH,
         ServerCapability.LOGS,
         ServerCapability.GIT,
@@ -30,6 +33,30 @@ class UbuntuDockerServer(
         ServerCapability.TERMINAL,
         ServerCapability.DOCKER,
     }
+
+    def update_backend_packages(self) -> frozenset[str]:
+        from .updates import DOCKER_PACKAGES
+        return DOCKER_PACKAGES
+
+    def update_fixes(self):
+        from mlox.contracts.servers.updates import UpdateFix
+        return [UpdateFix("docker-api-compatibility", "Preserve Docker API 1.24 compatibility; restarts Docker.",
+                          "before", "_prepare_docker_update", tuple(sorted(self.update_backend_packages()))),
+                UpdateFix("docker-api-verify", "Verify Docker is active after updating.",
+                          "after", "_verify_docker_update", tuple(sorted(self.update_backend_packages())))]
+
+    def _prepare_docker_update(self, conn) -> None:
+        from .updates import run_required
+        # A dedicated drop-in preserves unrelated administrator overrides.
+        run_required(conn, "mkdir -p /etc/systemd/system/docker.service.d")
+        run_required(conn, "printf '%s\\n' '[Service]' 'Environment=DOCKER_MIN_API_VERSION=1.24' "
+                     "> /etc/systemd/system/docker.service.d/mlox-api-compatibility.conf")
+        run_required(conn, "systemctl daemon-reload")
+        run_required(conn, "systemctl restart docker")
+
+    def _verify_docker_update(self, conn) -> None:
+        from .updates import run_required
+        run_required(conn, "systemctl is-active --quiet docker")
 
     def __post_init__(self):
         super().__post_init__()
