@@ -20,3 +20,7 @@ services.
 Servers model where and how work runs. Service deployment should use server
 capabilities and executors instead of embedding transport-specific commands.
 
+
+The independent `system_updatable` and `backend_updatable` capabilities provide
+live package checks and scoped update transactions, with compatibility hooks. See [server updates](../../docs/SERVER_UPDATES.md)
+for provider support and extension points.

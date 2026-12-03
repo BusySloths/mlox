@@ -14,6 +14,7 @@ from mlox.application.use_cases.security import check_common_tcp_ports
 from .firewall_panel import FirewallPanel
 from .model import SelectionInfo
 from .tunnels_panel import TunnelsPanel
+from .updates_panel import UpdatesPanel
 
 
 class SecurityTestsPanel(Vertical):
@@ -99,6 +100,7 @@ class SecurityPanel(Vertical):
                 yield Button("Firewall", id="security-nav-firewall", classes="security-nav-active")
                 yield Button("Tunnels", id="security-nav-tunnels")
                 yield Button("Port check", id="security-nav-tests")
+                yield Button("Updates", id="security-nav-updates")
                 yield Static("Protect\nConnect\nCheck", id="security-nav-footer")
             with Vertical(id="security-stage"):
                 with Vertical(id="security-hero"):
@@ -112,6 +114,8 @@ class SecurityPanel(Vertical):
                         yield TunnelsPanel(id="tunnels-panel")
                     with TabPane("Port check", id="security-tests-section"):
                         yield SecurityTestsPanel(id="security-tests-panel")
+                    with TabPane("Updates", id="security-updates-section"):
+                        yield UpdatesPanel(id="updates-panel")
 
     def on_mount(self) -> None:
         self._activate("firewall")
@@ -127,12 +131,14 @@ class SecurityPanel(Vertical):
     @on(Button.Pressed, "#security-nav-firewall")
     @on(Button.Pressed, "#security-nav-tunnels")
     @on(Button.Pressed, "#security-nav-tests")
+    @on(Button.Pressed, "#security-nav-updates")
     def navigate(self, event: Button.Pressed) -> None:
         self._activate(str(event.button.id).removeprefix("security-nav-"))
 
     def _activate(self, section: str) -> None:
         self.query_one("#security-sections", TabbedContent).active = f"security-{section}-section"
         titles = {
+            "updates": ("Updates", "Check and apply system and backend package updates."),
             "firewall": ("Firewall", "Control inbound access and temporary computer access."),
             "tunnels": ("Tunnels", "Reach selected services through local-only SSH tunnels."),
             "tests": ("Port check", "Check common and service TCP ports from this computer."),

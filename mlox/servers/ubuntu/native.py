@@ -9,7 +9,8 @@ from typing import Dict, Any, ClassVar
 from mlox.executors import TaskGroup
 from mlox.firewall import FirewallPolicy, FirewallPolicyRule, FirewallStatus
 from mlox.execution.firewall_policy import validate_ssh_policy
-from mlox.contracts.servers import AbstractTunnelServer
+from mlox.contracts.servers import AbstractTunnelServer, AbstractSystemUpdatableServer
+from mlox.servers.ubuntu.updates import UbuntuUpdatesMixin
 from mlox.servers.ubuntu.firewall import parse_firewall_status
 from mlox.servers.ubuntu.firewall_grants import observed_ssh_client, parse_grant_listing, render_grant_mutation, render_list_grants
 from mlox.firewall_grants import FirewallAccessGrant
@@ -33,6 +34,8 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class UbuntuNativeServer(
+    UbuntuUpdatesMixin,
+    AbstractSystemUpdatableServer,
     AbstractServer,
     AbstractGitServer,
     AbstractFirewallServer,
@@ -42,6 +45,7 @@ class UbuntuNativeServer(
     AbstractTunnelServer,
 ):
     capabilities: ClassVar[set[ServerCapability]] = {
+        ServerCapability.SYSTEM_UPDATABLE,
         ServerCapability.GIT,
         ServerCapability.FIREWALL,
         ServerCapability.TUNNEL,

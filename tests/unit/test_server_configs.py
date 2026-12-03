@@ -350,6 +350,10 @@ def test_builtin_server_config_capabilities_match_classes():
         config = by_id[config_id]
         if config_id.startswith("ubuntu-"):
             server_capabilities = server_capabilities | {"logs", "tunnel"}
+            if "simple" not in config_id:
+                server_capabilities = server_capabilities | {"system_updatable"}
+        if "docker" in config_id:
+            backend_capabilities = backend_capabilities | {"backend_updatable"}
         assert config.server_capabilities() == server_capabilities
         assert config.backend_capabilities() == backend_capabilities
         module_path, class_name = config.build.class_name.rsplit(".", 1)

@@ -40,7 +40,9 @@ from mlox.server import (
     AbstractServer,
     ServerCapability,
 )
-from mlox.contracts.servers import AbstractTunnelServer
+from mlox.contracts.servers import (
+    AbstractTunnelServer, AbstractSystemUpdatableServer, AbstractBackendUpdatableServer,
+)
 from mlox.contracts.services import AbstractTunnelService
 
 from mlox.ui.registry import get_handler
@@ -49,6 +51,8 @@ PluginKind = Literal["service", "server"]
 
 
 SERVER_CAPABILITY_ABCS = {
+    ServerCapability.SYSTEM_UPDATABLE.value: AbstractSystemUpdatableServer,
+    ServerCapability.BACKEND_UPDATABLE.value: AbstractBackendUpdatableServer,
     ServerCapability.TUNNEL.value: AbstractTunnelServer,
     ServerCapability.HEALTH.value: AbstractHealthServer,
     ServerCapability.LOGS.value: AbstractLogServer,

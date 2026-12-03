@@ -11,6 +11,7 @@ from mlox.cli.rendering.results import (
     render_server_command,
     render_inspection,
     render_service_logs,
+    render_updates,
 )
 
 
@@ -27,6 +28,24 @@ SERVER_COMMANDS = (
         help="List all available server templates without opening a project.",
         renderer=config_table_renderer("Server Templates"),
         scope="class",
+    ),
+    WorkspaceCommand(
+        name="update-check", method="check_server_updates",
+        help="Refresh metadata and list system and backend package updates.",
+        parameters=(CliParameter("ip", "Server address, unique suffix, or bundle name", kind="argument"),),
+        renderer=render_updates,
+    ),
+    WorkspaceCommand(
+        name="update", method="apply_server_updates",
+        help="Apply repository package updates and compatibility fixes; services may restart.",
+        parameters=(
+            CliParameter("ip", "Server address, unique suffix, or bundle name", kind="argument"),
+            CliParameter("scope", "system, backend, or all (default: system)"),
+            CliParameter("package", "Update only this package; repeat to select several", target="packages",
+                         declarations=("--package",), annotation=list[str], default=[],
+                         transform=lambda value: value or None),
+        ),
+        renderer=render_updates,
     ),
     WorkspaceCommand(
         name="logs", method="server_logs", help="Show recent server logs.",

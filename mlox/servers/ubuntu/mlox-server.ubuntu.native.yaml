@@ -27,6 +27,7 @@ groups:
     native: null
 capabilities:
   server:
+  - system_updatable
   - logs
   - git
   - firewall

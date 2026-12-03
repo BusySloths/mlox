@@ -54,6 +54,9 @@ from mlox.logs import LogSource
 # Re-export contracts to preserve existing imports.
 from mlox.contracts.servers import (
     ServerCapability,
+    AbstractUpdatableServer,
+    AbstractSystemUpdatableServer,
+    AbstractBackendUpdatableServer,
     AbstractLogServer,
     AbstractHealthServer,
     AbstractGitServer,

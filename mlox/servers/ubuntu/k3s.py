@@ -27,6 +27,7 @@ class UbuntuK3sServer(
     AbstractKubernetesServer,
 ):
     capabilities: ClassVar[set[ServerCapability]] = {
+        ServerCapability.SYSTEM_UPDATABLE,
         ServerCapability.HEALTH,
         ServerCapability.LOGS,
         ServerCapability.GIT,
@@ -51,6 +52,16 @@ class UbuntuK3sServer(
         metadata={"help": "Path to the kubeconfig file for k3s"},
         init=False,
     )
+
+    def update_backend_packages(self) -> frozenset[str]:
+        # K3s and its bundled containerd are installed outside APT.
+        return frozenset()
+
+    def update_fixes(self):
+        return []
+
+    def update_backend_note(self) -> str:
+        return "K3s runtime updates require a coordinated cluster upgrade and are not supported here. System APT updates remain available."
 
     def __post_init__(self):
         super().__post_init__()
