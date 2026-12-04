@@ -97,3 +97,10 @@ the review process after the publication approval request. Independent review,
 local checks, and live verification are complete; GitHub CI and user review may
 continue on the PR. No merge/deploy grant exists. Task status stays review until
 the user accepts it. The isolated worktree remains available for follow-up fixes.
+
+Assigned Claude review: session `4176a9f5` (`t7-pr-review`) received the prompt
+but could not begin because Claude reported "Login reached its time limit ·
+Please run /login". The session was stopped; T7 remains assigned to Claude and
+the authentication blocker is recorded in its review feedback. Sign in to Claude
+again before relaunching that assigned review. This is separate from the completed
+independent Codex review above.
