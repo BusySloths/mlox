@@ -69,6 +69,20 @@ After installation, the config is included by normal loading paths such as:
 - `load_all_service_configs()`
 - `load_all_server_configs()`
 
+## Selecting a server plugin
+
+Use the config's exact `id` from `mlox server templates` with
+`mlox server add --server-template my-plugin-server`. SDK callers pass the same
+ID to `ProjectWorkspace.add_server(template_path="my-plugin-server", ...)`;
+the public parameter name remains compatible with existing path callers.
+
+Server selection uses `load_all_server_configs()`, including
+`mlox.server_plugins`, and does not search the service catalog. The discovered
+`ServiceConfig` object is instantiated directly: its `path` is metadata and may
+be empty or synthetic. Plugins do not need to provide a YAML file at that path.
+For legacy file and Ubuntu shorthand compatibility, see the
+[CLI template selection contract](../mlox/cli/README.md).
+
 ## Capability contracts
 
 Implementations can import capability enums and abstract contracts from

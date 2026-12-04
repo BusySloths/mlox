@@ -54,11 +54,25 @@ mlox --output json service templates
 ```
 
 These commands require no project or password. Normal output is a table of
-template IDs and paths, including installed plugins. Use a server template's
-path with `server add --server-template`, or a service template's ID with
+template IDs and paths, including installed plugins. Use a server template's exact
+ID with `server add --server-template`, or a service template's ID with
 `service add --template-id`. JSON output uses `data.configs`, with `id` and
 `path` for each template. The existing `server configs list` and
 `service configs list` commands remain available.
+
+`server add --server-template` resolves exact IDs from the server catalog,
+including installed `mlox.server_plugins`. For example:
+
+```sh
+mlox server add --project demo --server-template connector-server --ip connectors
+```
+
+Existing absolute and relative YAML file paths, bundled server paths such as
+`connector/mlox-server.connector.yaml`, and legacy Ubuntu suffixes such as
+`ubuntu.docker` remain supported. Exact catalog IDs take precedence over these
+compatibility forms. Unknown IDs or missing files return code 3,
+`Server template not found.` Service catalog IDs cannot select server templates.
+The SDK uses the same resolution through `ProjectWorkspace.add_server(template_path=...)`.
 
 ### Temporary firewall access
 
