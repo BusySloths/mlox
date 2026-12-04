@@ -91,12 +91,9 @@ Reproduce before using a checkout of `be566bc`:
 /home/nicococo/Projects/mlox/.venv/bin/python scripts/check_server_template_catalog.py --source /path/to/baseline-checkout --baseline
 ```
 
-T7 is being prepared as a review pull request under the explicitly requested
-tsk-coordinator workflow. It has no merge/deploy grant. Task status stays review
-until the user accepts it.
-
-Publication is blocked: automatic approval review rejected pushing the T7
-branch to `BusySloths/mlox` because it requires explicit approval to export T7
-source and tests to that destination. No push or pull request was created.
-The verified implementation is committed locally on `t7-server-template-catalog`.
-Next user decision: authorize pushing that branch and opening its review PR.
+T7 is published for review at https://github.com/BusySloths/mlox/pull/122
+from branch `t7-server-template-catalog` into `main`. The user authorized starting
+the review process after the publication approval request. Independent review,
+local checks, and live verification are complete; GitHub CI and user review may
+continue on the PR. No merge/deploy grant exists. Task status stays review until
+the user accepts it. The isolated worktree remains available for follow-up fixes.
