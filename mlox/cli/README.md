@@ -30,6 +30,19 @@ Ubuntu servers currently expose the system journal. The optional `--label`
 selects a source for either service or server logs.
 The former positional project argument is replaced by `--project`.
 
+Workspace commands use one credential-resolution and project-opening adapter,
+including model deployment and firewall access commands. Expected open failures
+exit with code 1 and a concise message: `Project not found.`,
+`Invalid project password or unreadable project.`, or `Could not open project.`
+Wrong passwords and damaged encrypted files cannot always be distinguished.
+These errors never include repository exception details, project paths, or
+passwords, and do not print tracebacks. JSON mode returns the same message in
+the normal failure envelope with `error: "operation_failed"` and `data: null`.
+Missing project selection or a missing password in JSON mode remains an argument
+error (exit 2, `invalid_arguments`). In normal mode, an omitted password prompts
+with hidden input. `firewall access-hold` remains interactive and rejects JSON
+mode before opening a project.
+
 ### Available templates
 
 List all available server or service templates before adding infrastructure:

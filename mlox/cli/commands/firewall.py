@@ -32,13 +32,11 @@ def firewall_access_hold(
     from mlox.application.firewall_client import firewall_client_id
     from mlox.application.use_cases.firewall_grants import grant_current_computer, remove_computer_grant
     from mlox.cli.common import json_output
-    from mlox.cli.context import resolve_credentials
-    from mlox.project import ProjectWorkspace
+    from mlox.cli.context import open_workspace
 
     if json_output():
         raise typer.BadParameter("The hold command is interactive; use firewall access-add for JSON output.")
-    project_path, project_password = resolve_credentials(project, password)
-    workspace = ProjectWorkspace.open(project_path, project_password)
+    workspace = open_workspace(project, password)
     ident = firewall_client_id()
     result = grant_current_computer(workspace.infrastructure, grant_id=ident, duration_seconds=300)
     typer.echo(result.message)

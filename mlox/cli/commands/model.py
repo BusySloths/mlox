@@ -5,12 +5,12 @@ from __future__ import annotations
 from typing import Optional
 
 import typer
+import click
 
 from mlox.cli.common import handle_result, json_output
-from mlox.cli.context import resolve_credentials
+from mlox.cli.context import open_workspace
 from mlox.cli.generation import register_workspace_commands
 from mlox.cli.specifications.model import MODEL_COMMANDS
-from mlox.project import ProjectWorkspace
 from mlox.application.result import OperationResult
 
 
@@ -57,10 +57,12 @@ def model_deploy(
 ) -> None:
     """Deploy a registered model using the MLflow MLServer docker service."""
 
+    if model is None:
+        raise click.MissingParameter(param_hint="--name", param_type="option")
+    registry_name, model_name, model_version = _parse_model_identifier(model)
+    workspace = open_workspace(project, password)
     try:
-        resolved_project, resolved_password = resolve_credentials(project, password)
-        registry_name, model_name, model_version = _parse_model_identifier(model)
-        result = ProjectWorkspace.open(resolved_project, resolved_password).deploy_model(
+        result = workspace.deploy_model(
             registry_name=registry_name,
             model_name=model_name,
             model_version=model_version,

@@ -5,6 +5,15 @@ from typing import Optional, Tuple
 
 import typer
 
+from mlox.application.result import OperationResult
+from mlox.cli.common import handle_result
+from mlox.project import ProjectWorkspace
+from mlox.project.repository import (
+    InvalidProjectPasswordError,
+    ProjectNotFoundError,
+    ProjectStorageError,
+)
+
 PROJECT_ENVVAR = "MLOX_PROJECT_PATH"
 PASSWORD_ENVVAR = "MLOX_PROJECT_PASSWORD"
 
@@ -42,3 +51,19 @@ def resolve_credentials(
     prompt_text: str = "Password for the project",
 ) -> Tuple[str, str]:
     return resolve_project(project), resolve_password(password, prompt_text)
+
+
+def open_workspace(project: Optional[str], password: Optional[str]) -> ProjectWorkspace:
+    """Resolve CLI credentials and report expected open failures without details."""
+    project_path, project_password = resolve_credentials(project, password)
+    try:
+        return ProjectWorkspace.open(project_path, project_password)
+    except ProjectNotFoundError:
+        message = "Project not found."
+    except InvalidProjectPasswordError:
+        # SQLCipher cannot reliably distinguish a bad key from a damaged file.
+        message = "Invalid project password or unreadable project."
+    except (ProjectStorageError, OSError):
+        message = "Could not open project."
+    handle_result(OperationResult(False, 1, message))
+    raise AssertionError("Failed workspace opens must exit")

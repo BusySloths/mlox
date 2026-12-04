@@ -12,7 +12,7 @@ import click
 
 from mlox.application.result import OperationResult
 from mlox.cli.common import handle_result, json_output
-from mlox.cli.context import resolve_credentials
+from mlox.cli.context import open_workspace
 from mlox.project import ProjectWorkspace
 
 
@@ -219,14 +219,13 @@ def build_workspace_command(spec: WorkspaceCommand) -> Callable[..., None]:
             if _parameter_default(parameter, workspace_parameter) is ... and values.get(parameter.name) is None:
                 hint = parameter.name if parameter.kind == "argument" else (parameter.declarations or (f"--{parameter.name.replace('_', '-')}",))[0]
                 raise click.MissingParameter(param_hint=hint, param_type=parameter.kind)
+        workspace = open_workspace(project, password) if spec.scope == "workspace" else None
         try:
             arguments = {
                 parameter.workspace_parameter: parameter.transform(values[parameter.name])
                 for parameter in spec.parameters
             }
             if spec.scope == "workspace":
-                resolved_project, resolved_password = resolve_credentials(project, password)
-                workspace = ProjectWorkspace.open(resolved_project, resolved_password)
                 operation = getattr(workspace, spec.method)
             else:
                 operation = getattr(ProjectWorkspace, spec.method)
