@@ -36,11 +36,14 @@ source to that service needs explicit approval; that review remains pending.
 
 # T7 — Resolve server templates through the plugin-aware catalog
 
+Merged through PR #122 into `main` as `dfe22f3` at the user's request; issue #102
+is updated and closed as completed. T7 is done on the board.
+
 Implemented on branch `t7-server-template-catalog` in `/tmp/mlox-t7`, based on
 T6 commit `be566bc`. Builder Leibniz completed implementation and focused checks;
 independent reviewer Ptolemy found no concrete bugs and passed 35 targeted checks.
 Both agent sessions are closed. The coordinator owns live verification, review,
-and task-board updates. The main checkout is unchanged.
+and task-board updates. The main checkout has been fast-forwarded to the merge.
 
 Brief: resolve exact IDs from the server-only built-in/entry-point catalog;
 preserve the public `add_server(template_path=...)` signature and deliberate
@@ -91,16 +94,29 @@ Reproduce before using a checkout of `be566bc`:
 /home/nicococo/Projects/mlox/.venv/bin/python scripts/check_server_template_catalog.py --source /path/to/baseline-checkout --baseline
 ```
 
-T7 is published for review at https://github.com/BusySloths/mlox/pull/122
-from branch `t7-server-template-catalog` into `main`. The user authorized starting
-the review process after the publication approval request. Independent review,
-local checks, and live verification are complete; GitHub CI and user review may
-continue on the PR. No merge/deploy grant exists. Task status stays review until
-the user accepts it. The isolated worktree remains available for follow-up fixes.
+PR: https://github.com/BusySloths/mlox/pull/122 (merged).
+Issue: https://github.com/BusySloths/mlox/issues/102 (closed, criteria checked).
 
-Assigned Claude review: session `4176a9f5` (`t7-pr-review`) received the prompt
-but could not begin because Claude reported "Login reached its time limit ·
-Please run /login". The session was stopped; T7 remains assigned to Claude and
-the authentication blocker is recorded in its review feedback. Sign in to Claude
-again before relaunching that assigned review. This is separate from the completed
-independent Codex review above.
+Assigned Claude review completed after retrying an initial login timeout.
+Claude approved with no blocking bugs, reran all 379 tests and the encrypted
+live kit, and passed both board review checks. Docs Governance and CodeQL passed
+on the reviewed head. Both Claude sessions started by this coordinator are stopped.
+Non-blocking findings remain recorded in T7's closed review: relative paths
+currently prefer CWD over the bundled root, config.path metadata can lose its
+directory, and custom filenames use the loader's existing validator selection.
+No deployment was performed.
+
+Post-merge verification on `dfe22f3`: the same 379-test suite passed again
+(one existing Typer warning), and the SQLCipher-encrypted CLI kit passed all
+scenarios. The temporary T7 worktree and local task branch are being removed;
+the code, test kit, review evidence, and coordination lesson are preserved here
+and in the PR/task record.
+
+## Coordination lesson
+
+Use `tsk dispatch` for assigned board tasks when delivery should include tsk's
+merge/cleanup card. A manually created worktree plus `started --no-dispatch`
+does not create the dispatch record linking the task to its branch/worktree.
+Do not silently substitute the manual flow. Approving a review or marking a
+task done alone does not merge its GitHub PR. T7 used the manual flow, so its
+explicitly authorized GitHub merge and subsequent cleanup are handled directly.
