@@ -13,13 +13,6 @@ from mlox.cli.generation import (
 )
 from mlox.cli.rendering.results import render_message
 from mlox.cli.specifications.server import SERVER_COMMANDS
-from mlox.cli.specifications.server import _server_template_path
-
-
-def test_server_template_accepts_full_path_and_existing_ubuntu_suffix():
-    assert _server_template_path("connector/mlox-server.connector.yaml") == "connector/mlox-server.connector.yaml"
-    assert _server_template_path("ubuntu.docker") == "ubuntu/mlox-server.ubuntu.docker.yaml"
-
 
 def _server_command(name: str) -> WorkspaceCommand:
     return next(spec for spec in SERVER_COMMANDS if spec.name == name)

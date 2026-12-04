@@ -15,12 +15,6 @@ from mlox.cli.rendering.results import (
 )
 
 
-def _server_template_path(value: str) -> str:
-    if "/" in value or value.endswith(".yaml"):
-        return value
-    return f"ubuntu/mlox-server.{value}.yaml"
-
-
 SERVER_COMMANDS = (
     WorkspaceCommand(
         name="templates",
@@ -97,9 +91,8 @@ SERVER_COMMANDS = (
         parameters=(
             CliParameter(
                 "server_template",
-                "Server template path or Ubuntu template suffix (for example ubuntu.docker)",
+                "Server catalog ID, template path, or legacy Ubuntu suffix",
                 target="template_path",
-                transform=_server_template_path,
             ),
             CliParameter("ip", "IP or hostname of the server"),
             CliParameter("port", "SSH port of the server", default=22),

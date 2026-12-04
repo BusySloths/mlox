@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Callable, Dict, Mapping, Optional, TypeVar
@@ -619,10 +618,24 @@ class ProjectWorkspace:
             return OperationResult(False, 1, f"Operation failed: {exc}")
 
     @staticmethod
-    def _load_config_from_path(path: str) -> ServiceConfig | None:
-        stacks = get_stacks_path()
-        service_dir, candidate = os.path.split(path)
-        return load_config(stacks, service_dir, candidate)
+    def _resolve_server_template(template: str) -> ServiceConfig | None:
+        """Resolve an exact server catalog ID, file, or legacy Ubuntu suffix."""
+
+        for config in load_all_server_configs():
+            if config.id == template:
+                return config
+
+        path = Path(template)
+        candidates = [path]
+        if not path.is_absolute():
+            root = Path(get_stacks_path("mlox-server"))
+            candidates.append(root / path)
+            if "/" not in template and not template.endswith(".yaml"):
+                candidates.append(root / "ubuntu" / f"mlox-server.{template}.yaml")
+        for candidate in candidates:
+            if candidate.is_file():
+                return load_config(str(candidate.parent), "", candidate.name)
+        return None
 
     def project_created(self) -> OperationResult[dict[str, "ProjectWorkspace"]]:
         """Return the standard successful result for a newly created workspace."""
@@ -781,12 +794,12 @@ class ProjectWorkspace:
         root_password: str,
         extra_params: Optional[Dict[str, str]] = None,
     ) -> OperationResult[BundleData]:
-        """Instantiate, validate, and persist a server from a template path."""
+        """Instantiate, validate, and persist a server from a catalog ID or template path."""
 
         return self._mutate(
             lambda: servers.add_server(
                 self._state,
-                self._load_config_from_path,
+                self._resolve_server_template,
                 template_path=template_path,
                 ip=ip,
                 port=port,
