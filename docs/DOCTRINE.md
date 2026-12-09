@@ -25,7 +25,7 @@ architecture lives in `docs/ARCHITECTURE.md`; everything else derives.
 | Connector backends | **Beta** | Externally hosted integrations. |
 | Native / Docker execution | **Stable** | Primary execution paths. |
 | Persistence (SQLCipher `project.mlox`) | **Stable** | Single encrypted file per project. |
-| Project sync (PostgreSQL snapshot) | **Planned** | Local-first SQLCipher + optional Postgres sync point; see Roadmap. |
+| Project transfer (CLI push/pull) | **Implemented** | Encrypted snapshots through a registered SSH server; sufficient for current needs. See [project-file guide](PROJECT_FILES.md#copy-projects-between-computers). |
 | AI & Operations (Team, Pipelines, Plan) | **Experimental** | Project-scoped workload observation, evidence, planning, and advisory agent workspaces; see Roadmap for boundaries. |
 
 Not every bundled service has a uniform status; maturity labels (Functional /
@@ -163,9 +163,13 @@ commitments. Infrastructure ownership and operational authority stay with you.
 
 ### 1. Projects & lifecycle
 
-- **Project sync (local-first + PostgreSQL snapshot).** Publish/pull snapshots
-  through PostgreSQL; encrypted SQLCipher stays the local working store.
-  - Related issues: [#92](https://github.com/BusySloths/mlox/issues/92).
+- **Project transfer.** CLI `mlox project push` / `mlox project pull` transfer
+  encrypted snapshots through a registered SSH server. SQLCipher remains the
+  local working store; this implementation is sufficient for current needs.
+  - [#92](https://github.com/BusySloths/mlox/issues/92) is closed for this
+    accepted scope. Broader PostgreSQL snapshot sync and TUI parity are deferred
+    until a concrete need arises; they are not current implementation commitments.
+  - Usage and limitations: [project-file guide](PROJECT_FILES.md#copy-projects-between-computers).
 - **Multi-project support and RBAC-like access.** Add project discovery,
   switching, and named credentials; build toward scoped access for shared projects.
 - **Migration & upgrade framework.** Plan and execute service and server
@@ -175,9 +179,11 @@ commitments. Infrastructure ownership and operational authority stay with you.
   - Scoped Ubuntu system and Docker backend repository-package maintenance is
     implemented; see [server package updates](SERVER_UPDATES.md). Release
     migrations and coordinated K3s runtime upgrades remain planned.
-- **Project knowledge base.** Shipped; extend with named markdown templates,
-  Obsidian import/export, and an agent/LLM chat surface.
-  - Related issues: [#100](https://github.com/BusySloths/mlox/issues/100).
+- **Project knowledge base.** Shipped; future directions include Obsidian
+  import/export and an agent/LLM chat surface.
+  - Named markdown templates ([#100](https://github.com/BusySloths/mlox/issues/100))
+    were closed as not planned after backlog review. Existing built-in templates
+    and the per-kind override remain available.
 
 ### 2. AI & Operations
 
@@ -212,8 +218,9 @@ commitments. Infrastructure ownership and operational authority stay with you.
 
 - **Catalog growth.** Expand services, connectors, and servers across secrets,
   observability, vector databases, workflows, data platforms, and compute.
-  - Related issues: [#54](https://github.com/BusySloths/mlox/issues/54),
-    [#115](https://github.com/BusySloths/mlox/issues/115).
+  - Related issue: [#115](https://github.com/BusySloths/mlox/issues/115).
+  - MLflow consolidation ([#54](https://github.com/BusySloths/mlox/issues/54))
+    is complete; see the [MLflow guide](../mlox/services/mlflow/README.md).
 - **Everyday & personal apps.** Add Memos, Nextcloud, and other everyday apps
   with secure hosting defaults, access controls, private connectivity, and backups.
 - **Public marketplace.** Enable discovery, contribution, and installation of
@@ -279,18 +286,24 @@ commitments. Infrastructure ownership and operational authority stay with you.
 - **Tutorial / cookbook series.** Publish end-to-end deployment guides as the
   shared source for service recipes and derived demos.
   - Related issues: [#107](https://github.com/BusySloths/mlox/issues/107).
-- **Video / demo series.** Maintainer tooling has produced a first README GIF;
-  prove recording, alignment, artifact generation, and final-media verification.
-  - Related issues: [#108](https://github.com/BusySloths/mlox/issues/108).
+- **Video / demo series.** Terminal captures and narrated slides cover the TUI
+  teaser, operations demo, and first-steps tutorial. The work in
+  [#108](https://github.com/BusySloths/mlox/issues/108) is closed.
+  - Screen-recording follow-ups in [#119](https://github.com/BusySloths/mlox/issues/119)
+    remain deferred until a piece needs that path; see [content pipeline](CONTENT_PIPELINE.md).
 - **API documentation quality.** Improve public docstrings, SDK examples,
   navigation, and version-pinned release references.
 - **First-run program.** Exercise clean-machine installs and interfaces;
   turn friction into documentation, onboarding, and error-message improvements.
-  - Related issues: [#81](https://github.com/BusySloths/mlox/issues/81),
-    [#82](https://github.com/BusySloths/mlox/issues/82).
+  - [#81](https://github.com/BusySloths/mlox/issues/81) covers the published
+    package and TUI on Ubuntu 24.04 x86_64, recording the exact installed release.
+  - [#82](https://github.com/BusySloths/mlox/issues/82) covers the focused
+    Multipass MLflow integration lane (`SERVICE=mlflow`) and cleanup.
 - **Public documentation alignment.** Keep README, website, and wiki aligned
   with current interfaces and product visuals.
-  - Related issues: [#91](https://github.com/BusySloths/mlox/issues/91).
+  - The documentation and media refresh in
+    [#91](https://github.com/BusySloths/mlox/issues/91) is complete, including
+    current README screenshots/GIF and the website TUI hero tour and gallery.
 
 ### 6. Engineering baseline
 

@@ -141,7 +141,12 @@ Every project has an active data-source record. Initially it is:
 kind=sqlcipher, location=self
 ```
 
-This means project metadata and operational data share the encrypted file. Portable SQL types, UUID identifiers, foreign keys, and repository boundaries are used so a later `kind=postgres` implementation can move operational data to PostgreSQL while the `.mlox` file remains the portable project descriptor. DuckDB is intentionally outside this first iteration.
+Project metadata and operational data share the encrypted file. Portable SQL
+types, UUID identifiers, foreign keys, and repository boundaries leave room
+for other storage backends if needed. Project transfer currently uses the
+SSH registry described above; see the [roadmap](DOCTRINE.md#1-projects--lifecycle)
+for the accepted scope and deferred extensions. DuckDB is outside the current
+data-source implementation.
 
 ## Encryption and concurrency
 
