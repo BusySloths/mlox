@@ -3,14 +3,15 @@ import logging
 from datetime import datetime
 from dataclasses import dataclass, field
 from typing import Dict, Literal
+from urllib.parse import urlsplit
 
 from mlox.service import AbstractRepositoryService, AbstractService
 
 
 PRIVATE_DEPLOY_KEY_FAILURE_HINT = (
-    "Most likely cause: the deploy key has not been added to the GitHub "
-    "repository. Use Copy Deploy Keys, add the public key in GitHub Settings > "
-    "Deploy keys, then retry."
+    "Most likely cause: the deploy key has not been added to the "
+    "repository. Use Copy Deploy Keys, add the public key in the repository's "
+    "Settings > Deploy keys (GitHub or Forgejo), then retry."
 )
 
 
@@ -62,8 +63,25 @@ class GithubRepoService(AbstractService, AbstractRepositoryService):
 
         self.state = "un-initialized"
 
+    def git_host(self) -> str:
+        """Return the hostname of the remote, e.g. ``github.com`` or a Forgejo host."""
+        link = self.link.strip()
+        if "://" in link:
+            return urlsplit(link).hostname or "github.com"
+        if "@" in link and ":" in link.split("@", 1)[1]:
+            # scp-like SSH form: git@host:owner/repo
+            return link.split("@", 1)[1].split(":", 1)[0] or "github.com"
+        return "github.com"
+
     def get_url(self) -> str:
-        return f"https://github.com/{self.user_or_org_name}/{self.repo_name}"
+        link = self.link.strip()
+        if link.startswith(("https://", "http://")):
+            parts = urlsplit(link)
+            if parts.hostname and parts.hostname != "github.com":
+                # Keep the web port of self-hosted forges such as Forgejo.
+                return f"{parts.scheme}://{parts.netloc.rsplit('@', 1)[-1]}/{self.user_or_org_name}/{self.repo_name}"
+        # SSH remotes do not reveal the web port; link to the default HTTPS port.
+        return f"https://{self.git_host()}/{self.user_or_org_name}/{self.repo_name}"
 
     def setup(self, conn) -> None:
         self.service_urls = {"Repository": self.get_url()}
@@ -209,7 +227,7 @@ class GithubRepoService(AbstractService, AbstractRepositoryService):
 
     def _private_repo_failure(self, action: Literal["clone", "pull"]) -> RuntimeError:
         return RuntimeError(
-            f"Private GitHub repository {action} failed. "
+            f"Private repository {action} failed. "
             f"{PRIVATE_DEPLOY_KEY_FAILURE_HINT}"
         )
 

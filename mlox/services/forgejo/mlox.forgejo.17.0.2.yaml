@@ -1,0 +1,49 @@
+id: forgejo-17.0.2-docker
+name: Forgejo
+version: 17.0.2
+maintainer: Busy Sloths
+description_short: Host private Git repositories with a self-hosted, open-source
+  GitHub alternative.
+description: Forgejo is a lightweight, self-hosted software forge for private Git
+  repositories, issues, pull requests and code review. This deployment serves the
+  web UI through Traefik over HTTPS (self-signed by default), exposes Git over SSH,
+  disables public registration and creates an administrator account on start.
+links:
+  project: https://forgejo.org/
+  documentation: https://forgejo.org/docs/latest/
+  changelog: https://codeberg.org/forgejo/forgejo/releases
+  container_image: https://codeberg.org/forgejo/-/packages/container/forgejo/17.0.2
+requirements:
+  cpus: 1.0
+  ram_gb: 1.0
+  disk_gb: 5.0
+groups:
+  service: null
+  application: null
+  git: null
+  backend:
+    docker: null
+capabilities:
+  service:
+  - logs
+  - app
+  - health
+  backend:
+  - docker
+ports:
+  web_ui: 3000
+  ssh: 2222
+build:
+  class_name: mlox.services.forgejo.docker.ForgejoDockerService
+  params:
+    name: forgejo-17.0.2
+    template: forgejo/docker-compose-forgejo-17.0.2.yaml
+    target_path: ${MLOX_USER_HOME}/mlox-forgejo
+    port: ${MLOX_AUTO_PORT_WEB_UI}
+    ssh_port: ${MLOX_AUTO_PORT_SSH}
+    app_port: 3000
+    admin_user: ${MLOX_AUTO_USER}
+    tls_mode: ${APP_TLS_MODE}
+    tls_secret_manager_uuid: ${APP_TLS_SECRET_MANAGER_UUID}
+    tls_secret_name: ${APP_TLS_SECRET_NAME}
+    hostname: ${APP_HOSTNAME}
