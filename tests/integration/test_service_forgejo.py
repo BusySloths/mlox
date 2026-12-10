@@ -70,7 +70,8 @@ def _wait_for_https(service, bundle, *, timeout=300):
     last = None
     while time.monotonic() < deadline:
         try:
-            response = requests.get(_api(service, "/version"), verify=False, timeout=5)
+            # /api/v1/* requires sign-in (REQUIRE_SIGNIN_VIEW); healthz is public.
+            response = requests.get(service.service_urls["Web UI"] + "/api/healthz", verify=False, timeout=5)
             if response.status_code == 200:
                 return response
             last = f"HTTP {response.status_code}"
@@ -87,6 +88,8 @@ def test_https_admin_login_and_private_by_default(forgejo):
 
     me = requests.get(_api(service, "/user"), auth=_auth(service), verify=False, timeout=10)
     assert me.status_code == 200, me.text
+    anonymous = requests.get(_api(service, "/version"), verify=False, timeout=10)
+    assert anonymous.status_code == 403
     assert me.json()["login"] == service.admin_user
     assert me.json()["is_admin"] is True
 

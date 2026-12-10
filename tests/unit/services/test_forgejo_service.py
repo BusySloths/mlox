@@ -236,8 +236,10 @@ def test_health_checks_web_ui_through_proxy(code, expected):
     service = make_forgejo()
     service.setup(SimpleNamespace(host="192.0.2.1"))
     service.exec.docker_service_state = lambda conn, container: "running"
-    service.exec.execute = lambda conn, command, **kwargs: code
+    commands = []
+    service.exec.execute = lambda conn, command, **kwargs: commands.append(command) or code
     assert service.get_health(None)["status"] == expected
+    assert "https://127.0.0.1:14443/api/healthz" in commands[0]
 
 
 def test_tui_registers_tls_form_for_forgejo():

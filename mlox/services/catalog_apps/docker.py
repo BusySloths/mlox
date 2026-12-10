@@ -25,6 +25,8 @@ class CatalogAppDockerService(AbstractService, AbstractAppService, AbstractHealt
     """Run one curated app and a socket-free Traefik instance per installation."""
 
     capabilities = {ServiceCapability.APP, ServiceCapability.HEALTH, ServiceCapability.LOGS}
+    # Path probed through Traefik by ``get_health``; class attribute, not persisted.
+    health_path = "/"
     port: str | int
     app_port: int
     password: str = field(default="", repr=False)
@@ -190,7 +192,7 @@ class CatalogAppDockerService(AbstractService, AbstractAppService, AbstractHealt
                     "curl --noproxy '*' -k -sS --connect-timeout 3 --max-time 10 "
                     "-o /dev/null -w '%{http_code}' "
                     f"-H {shlex.quote('Host: ' + host)} "
-                    f"{shlex.quote('https://127.0.0.1:' + str(self.port) + '/')}"
+                    f"{shlex.quote('https://127.0.0.1:' + str(self.port) + self.health_path)}"
                 )
                 try:
                     code = str(self.exec.execute(conn, command, group=TaskGroup.NETWORKING) or "").strip()

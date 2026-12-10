@@ -25,6 +25,10 @@ class ForgejoDockerService(CatalogAppDockerService):
     The web installer is locked; an administrator is created on start.
     """
 
+    # Anonymous API and pages return 403/redirects with REQUIRE_SIGNIN_VIEW;
+    # /api/healthz stays public and reports database readiness.
+    health_path = "/api/healthz"
+
     ssh_port: str | int = 2222
     admin_user: str = "mlox-admin"
     admin_password: str = field(default="", repr=False)
