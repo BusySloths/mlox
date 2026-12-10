@@ -25,6 +25,8 @@ class CatalogAppDockerService(AbstractService, AbstractAppService, AbstractHealt
     """Run one curated app and a socket-free Traefik instance per installation."""
 
     capabilities = {ServiceCapability.APP, ServiceCapability.HEALTH, ServiceCapability.LOGS}
+    # Path probed through Traefik by ``get_health``; class attribute, not persisted.
+    health_path = "/"
     port: str | int
     app_port: int
     password: str = field(default="", repr=False)
@@ -117,6 +119,11 @@ class CatalogAppDockerService(AbstractService, AbstractAppService, AbstractHealt
         config["services"]["traefik"] = proxy
         return host, config, dynamic, files
 
+    def _service_env(self) -> str:
+        """Return the private ``service.env`` content for the Compose stack."""
+        secret_hash = hashlib.sha256(self.password.encode()).hexdigest()
+        return f"APP_PASSWORD={secret_hash}\nIMAP_SERVER={self.imap_server}\nSMTP_SERVER={self.smtp_server}\nIMAP_PORT={self.imap_port}\nSMTP_PORT={self.smtp_port}\nROUNDCUBE_KEY={secret_hash[:24]}\n"
+
     def setup(self, conn):
         if "roundcube" in self.service_config_id:
             for address in (self.imap_server, self.smtp_server):
@@ -132,9 +139,7 @@ class CatalogAppDockerService(AbstractService, AbstractAppService, AbstractHealt
         self.exec.fs_write_file(conn, f"{self.target_path}/dynamic.yaml", yaml.safe_dump(dynamic, sort_keys=False))
         # The generated credential is persisted in the encrypted MLOX project and
         # written only to this private deployment directory.
-        secret_hash = hashlib.sha256(self.password.encode()).hexdigest()
-        env = f"APP_PASSWORD={secret_hash}\nIMAP_SERVER={self.imap_server}\nSMTP_SERVER={self.smtp_server}\nIMAP_PORT={self.imap_port}\nSMTP_PORT={self.smtp_port}\nROUNDCUBE_KEY={secret_hash[:24]}\n"
-        self.exec.fs_write_file(conn, f"{self.target_path}/{self.target_docker_env}", env)
+        self.exec.fs_write_file(conn, f"{self.target_path}/{self.target_docker_env}", self._service_env())
         self.exec.fs_set_permissions(conn, f"{self.target_path}/{self.target_docker_env}", "600")
         for name, content in files.items():
             path = f"{self.target_path}/{name}"
@@ -187,7 +192,7 @@ class CatalogAppDockerService(AbstractService, AbstractAppService, AbstractHealt
                     "curl --noproxy '*' -k -sS --connect-timeout 3 --max-time 10 "
                     "-o /dev/null -w '%{http_code}' "
                     f"-H {shlex.quote('Host: ' + host)} "
-                    f"{shlex.quote('https://127.0.0.1:' + str(self.port) + '/')}"
+                    f"{shlex.quote('https://127.0.0.1:' + str(self.port) + self.health_path)}"
                 )
                 try:
                     code = str(self.exec.execute(conn, command, group=TaskGroup.NETWORKING) or "").strip()

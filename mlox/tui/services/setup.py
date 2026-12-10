@@ -74,6 +74,13 @@ def github_repo(infra, bundle, config=None) -> TemplateFormSpec:
                 default="false",
                 options=[("Public", "false"), ("Private", "true")],
             ),
+            TemplateFieldSpec(
+                "host",
+                "Git host",
+                default="github.com",
+                required=False,
+                help="github.com or a Forgejo server. Private repositories clone over SSH with a deploy key; for Forgejo enter host:SSH-port.",
+            ),
         ],
         submit_label="Add Service",
         materialize=_materialize_github,
@@ -447,11 +454,15 @@ def _materialize_github(values: dict[str, str], infra) -> dict[str, str]:
     owner = values["owner"].strip()
     repo = values["repo"].strip()
     is_private = values.get("private") == "true"
-    link = (
-        f"git@github.com:{owner}/{repo}.git"
-        if is_private
-        else f"https://github.com/{owner}/{repo}.git"
-    )
+    host = (values.get("host") or "").strip().rstrip("/") or "github.com"
+    if is_private:
+        link = (
+            f"ssh://git@{host}/{owner}/{repo}.git"
+            if ":" in host
+            else f"git@{host}:{owner}/{repo}.git"
+        )
+    else:
+        link = f"https://{host}/{owner}/{repo}.git"
     return {
         "${GITHUB_LINK}": link,
         "${GITHUB_NAME}": repo,
@@ -614,6 +625,7 @@ SETUP_HANDLERS = {
     "catalog-app-etherpad-2.6.1-docker": catalog_app,
     "catalog-app-wikijs-2.5.306-docker": catalog_app,
     "catalog-app-roundcube-1.6.11-docker": catalog_app,
+    "forgejo-17.0.2-docker": catalog_app,
     "airflow-2.9.2-docker": no_params,
     "airflow-3.1.3-docker": no_params,
     "dev-terminal-0.1-beta": no_params,
