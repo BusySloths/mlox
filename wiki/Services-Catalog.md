@@ -4,7 +4,7 @@
 
 The authoritative, exhaustive list of services and servers bundled with MLOX. Generated from the YAML plugin configs; the single source of truth is those configs, not this page.
 
-**40 service configs, 9 server configs.**
+**41 service configs, 9 server configs.**
 
 ---
 
@@ -37,6 +37,7 @@ The authoritative, exhaustive list of services and servers bundled with MLOX. Ge
 | **GCP Storage** | 0.1.0 | connector | GCP Storage is a secure and scalable service for managing storage in Google Cloud Platform. |
 | **Github Repository** | 0.1-beta | docker, kubernetes, native | Clone and pull Github Repositories on your servers. |
 | **Headlamp Dashboard** | newest | kubernetes | Headlamp is a web-based UI for managing Kubernetes clusters. |
+| **HedgeDoc** | 1.12.3 | docker | Write and edit Markdown documents together in real time in a web browser. |
 | **InfluxDB 3 Core** | 3.12.0-core | docker | Version-pinned InfluxDB 3 Core telemetry database. |
 | **KubeApps** | 3.0.0 | kubernetes | KubeApps is a web-based UI for managing Kubernetes applications. |
 | **Kubeflow** | 1.10.1 | kubernetes | A Kubernetes-native platform for machine learning workflows. |

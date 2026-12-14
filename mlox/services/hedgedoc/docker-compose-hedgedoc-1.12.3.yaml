@@ -1,0 +1,22 @@
+services:
+  app:
+    image: quay.io/hedgedoc/hedgedoc:1.12.3
+    restart: unless-stopped
+    environment:
+      CMD_DB_URL: postgres://hedgedoc:${HEDGEDOC_DB_PASSWORD}@db:5432/hedgedoc
+    depends_on:
+      - db
+    volumes:
+      - hedgedoc-uploads:/hedgedoc/public/uploads
+  db:
+    image: postgres:15.13-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hedgedoc
+      POSTGRES_USER: hedgedoc
+      POSTGRES_PASSWORD: ${HEDGEDOC_DB_PASSWORD}
+    volumes:
+      - hedgedoc-db:/var/lib/postgresql/data
+volumes:
+  hedgedoc-uploads:
+  hedgedoc-db:
