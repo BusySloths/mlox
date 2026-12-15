@@ -1896,27 +1896,27 @@ def test_airflow_compose_templates_pass_secret_manager_env():
         assert "MLOX_SECRET_MANAGER_KEYFILE:" not in content
 
 
-def test_litellm_setup_config_and_check_states(conn):
-    service = _set_exec(
-        LiteLLMDockerService(
-            **BASE,
-            ollama_script="litellm/entrypoint.sh",
-            litellm_config="litellm/litellm-config.yaml",
-            ui_user="litellm",
-            ui_pw="pw",
-            ui_port="8000",
-            service_port="4000",
-            slack_webhook="https://hooks.slack.test",
-            api_key="k",
-            ollama_models=["llama3", "llama3", "mistral"],
-        ),
-        FakeExec(),
+def _make_litellm_service(**overrides):
+    kwargs = dict(
+        litellm_config="litellm/litellm-config.yaml",
+        ui_user="litellm",
+        ui_pw="pw",
+        ui_port="8000",
+        service_port="4000",
+        slack_webhook="https://hooks.slack.test",
+        api_key="k",
     )
+    kwargs.update(overrides)
+    return _set_exec(LiteLLMDockerService(**BASE, **kwargs), FakeExec())
+
+
+def test_litellm_setup_writes_empty_model_list_and_check_states(conn):
+    service = _make_litellm_service()
 
     service.setup(conn)
+    assert "Ollama" not in service.compose_service_names
     rendered = service.exec.files["/tmp/stack/litellm-config.yaml"]
-    assert rendered.count("model_name: llama3") == 1
-    assert rendered.count("model_name: mistral") == 1
+    assert "model_list: []" in rendered
 
     for compose_name in service.compose_service_names.values():
         service.exec.service_states[compose_name] = "running"
@@ -1928,37 +1928,52 @@ def test_litellm_setup_config_and_check_states(conn):
     assert service.check(conn)["status"] == "starting"
 
 
-def test_litellm_setup_with_external_ollama_builds_authenticated_config(conn):
-    import base64
-
-    service = _set_exec(
-        LiteLLMDockerService(
-            **BASE,
-            litellm_config="litellm/litellm-config.yaml",
-            ui_user="litellm",
-            ui_pw="pw",
-            ui_port="8000",
-            service_port="4000",
-            slack_webhook="",
-            api_key="k",
-            ollama_models=["llama3.2:1b"],
-            ollama_host="10.0.0.5",
-            ollama_port="11434",
-            ollama_user="admin",
-            ollama_pw="s3cr3t",
-        ),
-        FakeExec(),
-    )
-
+def test_litellm_list_supported_models_queries_the_running_gateway(conn, monkeypatch):
+    service = _make_litellm_service(slack_webhook="")
     service.setup(conn)
 
-    assert "Ollama" not in service.compose_service_names
+    class FakeClient:
+        def __init__(self, address, api_key):
+            self.address = address
+            self.api_key = api_key
 
-    rendered = service.exec.files["/tmp/stack/litellm-config.yaml"]
-    assert "api_base: https://10.0.0.5:11434" in rendered
-    assert "ssl_verify: false" in rendered
-    token = base64.b64encode(b"admin:s3cr3t").decode("utf-8")
-    assert f"Authorization: Basic {token}" in rendered
+        def list_models(self):
+            return [
+                {
+                    "model_name": "tinyllama",
+                    "litellm_params": {"model": "ollama/tinyllama"},
+                }
+            ]
+
+    monkeypatch.setattr("mlox.services.litellm.docker.LiteLLMClient", FakeClient)
+
+    models = service.list_supported_models()
+    assert models == [
+        {
+            "name": "tinyllama",
+            "version": "-",
+            "type": "LiteLLM",
+            "status": service.state,
+            "model_uri": "ollama/tinyllama",
+        }
+    ]
+    assert service.is_model("tinyllama")
+    assert not service.is_model("missing")
+
+
+def test_litellm_list_supported_models_returns_empty_on_client_error(conn, monkeypatch):
+    service = _make_litellm_service(slack_webhook="")
+    service.setup(conn)
+
+    class BrokenClient:
+        def __init__(self, address, api_key):
+            pass
+
+        def list_models(self):
+            raise RuntimeError("unreachable")
+
+    monkeypatch.setattr("mlox.services.litellm.docker.LiteLLMClient", BrokenClient)
+    assert service.list_supported_models() == []
 
 
 def test_tsm_service_get_secret_manager_paths(monkeypatch):

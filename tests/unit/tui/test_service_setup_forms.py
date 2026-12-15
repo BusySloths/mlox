@@ -125,42 +125,6 @@ def test_mlflow_gateway_setup_spec_uses_registry_secrets() -> None:
     assert params["${MODEL_REGISTRY_UUID}"] == "registry-1"
 
 
-def test_litellm_setup_spec_uses_ollama_secrets() -> None:
-    ollama = SimpleNamespace(
-        uuid="ollama-1",
-        name="Ollama",
-        service_config_id="ollama-0.40.22-docker",
-        get_secrets=lambda: {
-            "ollama_basic_auth": {
-                "username": "admin",
-                "password": "s3cr3t",
-                "service_url": "https://10.0.0.5:11434",
-            }
-        },
-    )
-    infra = SimpleNamespace(
-        services=lambda: [ollama],
-        get_service_by_uuid=lambda uuid: ollama if uuid == ollama.uuid else None,
-    )
-    spec = service_setup.litellm(infra, None, SimpleNamespace(name="LiteLLM"))
-
-    assert spec.fields[0].options == [("Ollama (ollama-1)", "ollama-1")]
-
-    params = spec.params(
-        {
-            "ollama_uuid": "ollama-1",
-            "ollama_models": "llama3.2:1b, mistral",
-        },
-        infra,
-    )
-
-    assert params["${OLLAMA_MODELS}"] == "llama3.2:1b,mistral"
-    assert params["${OLLAMA_HOST}"] == "10.0.0.5"
-    assert params["${OLLAMA_PORT}"] == "11434"
-    assert params["${OLLAMA_USER}"] == "admin"
-    assert params["${OLLAMA_PW}"] == "s3cr3t"
-
-
 def test_managed_tls_gateway_selects_secret_manager_reference() -> None:
     class SecretManager:
         def list_secrets(self, keys_only=False):

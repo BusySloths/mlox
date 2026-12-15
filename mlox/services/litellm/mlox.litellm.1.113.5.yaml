@@ -8,10 +8,9 @@ description: "LiteLLM is an open-source library that simplifies the integration 
   \ large language models (LLMs) into \napplications. It provides a unified API for\
   \ interacting with various LLM providers, making it easier to \nswitch between models\
   \ and manage API keys. In MLOX, LiteLLM is used to provide a flexible and scalable\
-  \ \nsolution for integrating LLMs into your machine learning workflows. This stack\
-  \ connects to a separately-deployed\
-  \ MLOX Ollama service (over HTTPS, reusing its Traefik BasicAuth credentials) instead\
-  \ of bundling its own.\n"
+  \ \nsolution for integrating LLMs into your machine learning workflows. No models\
+  \ are bundled or pre-selected at creation - add Ollama-served or other models afterwards\
+  \ through LiteLLM's own Admin UI/API, or via mlox's LiteLLM settings tab.\n"
 links:
   project: https://litellm.vercel.app/
   news: https://litellm.vercel.app/
@@ -50,8 +49,3 @@ build:
     service_port: '4000'
     slack_webhook: ''
     api_key: ${MLOX_AUTO_API_KEY}
-    ollama_models: ${OLLAMA_MODELS}
-    ollama_host: ${OLLAMA_HOST}
-    ollama_port: ${OLLAMA_PORT}
-    ollama_user: ${OLLAMA_USER}
-    ollama_pw: ${OLLAMA_PW}

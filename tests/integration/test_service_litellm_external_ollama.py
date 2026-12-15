@@ -1,9 +1,10 @@
-"""Integration tests for the decoupled LiteLLM + standalone Ollama pairing.
+"""Integration tests for LiteLLM + a standalone Ollama, wired post-deploy.
 
-``litellm-1.113.5-docker`` ships no embedded Ollama container. It is
-configured with the connection details (host, port, BasicAuth user/password)
-of a separately-deployed standalone Ollama service, exactly as an operator
-would wire the two together via the TUI's "Ollama service" selector.
+``litellm-1.113.5-docker`` ships with no models and no Ollama connection
+params at creation time. An operator adds an Ollama-served model (or any
+other model) afterwards through LiteLLM's own Admin API - here exercised via
+``mlox.application.use_cases.litellm``, the same path the TUI's LiteLLM
+settings tab uses.
 """
 
 import logging
@@ -11,10 +12,11 @@ import logging
 import pytest
 import requests
 
+from mlox.application.use_cases.litellm import add_ollama_model, list_models, remove_model
 from mlox.config import get_stacks_path, load_config
 from mlox.infra import Bundle, Infrastructure
 from tests.integration.conftest import wait_for_service_ready
-from tests.integration.helpers import add_service, prepare_service, remove_service
+from tests.integration.helpers import add_service, prepare_service
 
 pytestmark = pytest.mark.integration
 
@@ -41,28 +43,19 @@ def install_standalone_ollama(ubuntu_docker_server, request):
     status = wait_for_service_ready(service, bundle_added, retries=60, interval=10)
     assert status.get("status") == "running", status
 
-    yield bundle_added, service
+    yield infra, bundle_added, service
 
 
 @pytest.fixture(scope="module")
-def install_litellm_with_external_ollama(ubuntu_docker_server, request, install_standalone_ollama):
-    _, ollama_service = install_standalone_ollama
-    host = ollama_service.service_url.split("//", 1)[1].split(":", 1)[0]
+def install_litellm(ubuntu_docker_server, request, install_standalone_ollama):
+    infra, _, _ = install_standalone_ollama
 
-    infra = Infrastructure()
     bundle = Bundle(name=ubuntu_docker_server.ip, server=ubuntu_docker_server)
     infra.bundles.append(bundle)
 
     config = load_config(get_stacks_path(), "/litellm", "mlox.litellm.1.113.5.yaml")
-    params = {
-        "${OLLAMA_MODELS}": ["tinyllama"],
-        "${OLLAMA_HOST}": host,
-        "${OLLAMA_PORT}": str(ollama_service.port),
-        "${OLLAMA_USER}": ollama_service.user,
-        "${OLLAMA_PW}": ollama_service.pw,
-    }
 
-    bundle_added = add_service(infra, ubuntu_docker_server.ip, config, params=params)
+    bundle_added = add_service(infra, ubuntu_docker_server.ip, config, params={})
     if not bundle_added:
         pytest.skip("Failed to add LiteLLM service from config")
 
@@ -72,18 +65,58 @@ def install_litellm_with_external_ollama(ubuntu_docker_server, request, install_
     status = wait_for_service_ready(service, bundle_added, retries=60, interval=10)
     assert status.get("status") == "running", status
 
-    yield bundle_added, service
+    yield infra, bundle_added, service
 
 
-def test_litellm_has_no_bundled_ollama_container(install_litellm_with_external_ollama):
-    _, service = install_litellm_with_external_ollama
+def test_litellm_has_no_bundled_ollama_container(install_litellm):
+    _, _, service = install_litellm
     assert "Ollama" not in service.compose_service_names
 
 
+def test_litellm_starts_with_no_models(install_litellm):
+    infra, _, service = install_litellm
+    result = list_models(service)
+    assert result.success
+    assert result.data["models"] == []
+
+
+def test_add_and_remove_ollama_model_through_the_admin_api(install_litellm, install_standalone_ollama):
+    infra, _, service = install_litellm
+    _, _, ollama_service = install_standalone_ollama
+
+    add_result = add_ollama_model(
+        infra, service, model_name="tinyllama", ollama_uuid=ollama_service.uuid
+    )
+    assert add_result.success, add_result.message
+
+    listed = list_models(service)
+    assert listed.success
+    names = [entry.get("model_name") for entry in listed.data["models"]]
+    assert "tinyllama" in names
+
+    model_id = next(
+        entry["model_info"]["id"]
+        for entry in listed.data["models"]
+        if entry.get("model_name") == "tinyllama"
+    )
+    remove_result = remove_model(service, model_id)
+    assert remove_result.success, remove_result.message
+
+    listed_after = list_models(service)
+    names_after = [entry.get("model_name") for entry in listed_after.data["models"]]
+    assert "tinyllama" not in names_after
+
+
 def test_litellm_chat_completion_is_served_by_the_external_ollama(
-    install_litellm_with_external_ollama,
+    install_litellm, install_standalone_ollama
 ):
-    _, service = install_litellm_with_external_ollama
+    infra, _, service = install_litellm
+    _, _, ollama_service = install_standalone_ollama
+
+    add_result = add_ollama_model(
+        infra, service, model_name="tinyllama", ollama_uuid=ollama_service.uuid
+    )
+    assert add_result.success, add_result.message
 
     response = requests.post(
         f"{service.service_urls['Service'].rstrip('/')}/chat/completions",
@@ -102,68 +135,3 @@ def test_litellm_chat_completion_is_served_by_the_external_ollama(
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["choices"][0]["message"]["content"]
-
-
-def test_litellm_multiple_models_selection(ubuntu_docker_server, install_standalone_ollama):
-    """Config-only: multiple models are threaded through without spinning up."""
-    _, ollama_service = install_standalone_ollama
-    host = ollama_service.service_url.split("//", 1)[1].split(":", 1)[0]
-
-    infra = Infrastructure()
-    bundle = Bundle(name=ubuntu_docker_server.ip, server=ubuntu_docker_server)
-    infra.bundles.append(bundle)
-
-    config = load_config(get_stacks_path(), "/litellm", "mlox.litellm.1.113.5.yaml")
-    params = {
-        "${OLLAMA_MODELS}": ["tinyllama", "qwen2.5:0.5b"],
-        "${OLLAMA_HOST}": host,
-        "${OLLAMA_PORT}": str(ollama_service.port),
-        "${OLLAMA_USER}": ollama_service.user,
-        "${OLLAMA_PW}": ollama_service.pw,
-    }
-
-    bundle_added = add_service(infra, ubuntu_docker_server.ip, config, params=params)
-    if not bundle_added:
-        pytest.skip("Failed to add LiteLLM service from config")
-
-    service = bundle_added.services[-1]
-
-    assert "tinyllama" in service.ollama_models
-    assert "qwen2.5:0.5b" in service.ollama_models
-    assert service.ollama_host == host
-
-    result = remove_service(infra, service.name)
-    if not result.success:
-        logger.warning("Failed to remove service via application logic: %s", result.message)
-
-
-def test_litellm_no_models_selection(ubuntu_docker_server, install_standalone_ollama):
-    """Config-only: an empty model selection is accepted without spinning up."""
-    _, ollama_service = install_standalone_ollama
-    host = ollama_service.service_url.split("//", 1)[1].split(":", 1)[0]
-
-    infra = Infrastructure()
-    bundle = Bundle(name=ubuntu_docker_server.ip, server=ubuntu_docker_server)
-    infra.bundles.append(bundle)
-
-    config = load_config(get_stacks_path(), "/litellm", "mlox.litellm.1.113.5.yaml")
-    params = {
-        "${OLLAMA_MODELS}": [],
-        "${OLLAMA_HOST}": host,
-        "${OLLAMA_PORT}": str(ollama_service.port),
-        "${OLLAMA_USER}": ollama_service.user,
-        "${OLLAMA_PW}": ollama_service.pw,
-    }
-
-    bundle_added = add_service(infra, ubuntu_docker_server.ip, config, params=params)
-    if not bundle_added:
-        pytest.skip("Failed to add LiteLLM service from config")
-
-    service = bundle_added.services[-1]
-
-    assert isinstance(service.ollama_models, list)
-    assert len(service.ollama_models) == 0
-
-    result = remove_service(infra, service.name)
-    if not result.success:
-        logger.warning("Failed to remove service via application logic: %s", result.message)

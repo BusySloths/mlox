@@ -29,7 +29,7 @@ from mlox.service import (
     AbstractAppService,
     ServiceCapability,
 )
-from mlox.services.litellm.client import build_ollama_litellm_params
+from mlox.services.litellm.client import LiteLLMClient
 
 
 # Configure logging (optional, but recommended)
@@ -60,18 +60,12 @@ class LiteLLMDockerService(
     slack_webhook: str
     api_key: str
     ollama_script: str = ""
-    ollama_models: List[str] = field(default_factory=list)
-    ollama_host: str = ""
-    ollama_port: str | int = ""
-    ollama_user: str = ""
-    ollama_pw: str = ""
     compose_service_names: Dict[str, str] = field(
         init=False,
         default_factory=lambda: {
             "LiteLLM": "litellm",
             "LiteLLM Database": "postgres",
             "LiteLLM Redis": "redis",
-            "Ollama": "ollama",
         },
     )
 
@@ -87,7 +81,7 @@ class LiteLLMDockerService(
             self.exec.fs_copy(
                 conn, str(ollama_script), f"{self.target_path}/entrypoint.sh"
             )
-        self.write_litellm_config(conn, self.ollama_models)
+        self.write_litellm_config(conn)
         self.exec.tls_setup(conn, conn.host, self.target_path)
 
         env_path = f"{self.target_path}/{self.target_docker_env}"
@@ -107,17 +101,11 @@ class LiteLLMDockerService(
         self.exec.fs_append_line(conn, env_path, f"MY_LITELLM_PUBLIC_HOST={conn.host}")
         self.exec.fs_append_line(conn, env_path, f"MY_LITELLM_NAME={self.name}")
 
-        # Add Ollama models configuration
-        models = ",".join(self.ollama_models) if len(self.ollama_models) > 0 else ""
-        self.exec.fs_append_line(conn, env_path, f"MY_OLLAMA_MODELS={models}")
-
         self.compose_service_names = {
             "LiteLLM": f"{self.name}-litellm",
             "LiteLLM Database": f"{self.name}-postgres",
             "LiteLLM Redis": f"{self.name}-redis",
         }
-        if not self.ollama_host:
-            self.compose_service_names["Ollama"] = f"{self.name}-ollama"
 
         self.service_urls["Login"] = (
             f"https://{conn.host}:{self.ui_port}/fallback/login"
@@ -174,32 +162,44 @@ class LiteLLMDockerService(
         return {"status": status, "services": services}
 
     def is_model(self, name: str) -> bool:
-        return name in self.ollama_models
+        return any(entry.get("name") == name for entry in self.list_supported_models())
 
     def get_registry(self):
         return None
 
     def list_supported_models(self) -> List[Dict[str, Any]]:
+        """Query the running gateway's own model list (nothing is cached locally).
+
+        Models are no longer seeded at mlox creation time - they are added
+        and removed through LiteLLM's own Admin API, see
+        ``mlox.services.litellm.client`` and the TUI's LiteLLM settings tab.
+        """
+        try:
+            models = self._client().list_models()
+        except Exception:
+            return []
         return [
             {
-                "name": model.split("/", 1)[-1] if "/" in model else model,
+                "name": str(entry.get("model_name", "-")),
                 "version": "-",
                 "type": "LiteLLM",
                 "status": self.state,
-                "model_uri": model,
+                "model_uri": str((entry.get("litellm_params", {}) or {}).get("model", "-")),
             }
-            for model in self.ollama_models
+            for entry in models
         ]
+
+    def _client(self) -> LiteLLMClient:
+        return LiteLLMClient(
+            address=self.service_urls.get("Service", ""), api_key=self.api_key
+        )
 
     def get_example(
         self,
         model: Dict[str, Any] | None = None,
         input_example: Any | None = None,
     ) -> str:
-        model_name = str(
-            (model or {}).get("name")
-            or (self.ollama_models[0] if self.ollama_models else "tinyllama")
-        )
+        model_name = str((model or {}).get("name") or "tinyllama")
         payload = {
             "model": model_name,
             "messages": [{"role": "user", "content": "Hello"}],
@@ -235,13 +235,15 @@ class LiteLLMDockerService(
 
         return secrets
 
-    def write_litellm_config(self, conn, ollama_models: List[str]) -> None:
-        """Generate a LiteLLM config seeding the selected Ollama models.
+    def write_litellm_config(self, conn) -> None:
+        """Generate a bare LiteLLM config: no models are seeded at creation time.
 
-        Further models/providers (e.g. OpenAI) are added afterwards through
-        LiteLLM's own Admin UI/API (/model/new), which persists to the
-        Postgres database this stack already provisions - mlox does not need
-        to duplicate that model-management surface at creation time.
+        Models (Ollama-served or otherwise) are added and removed afterwards
+        through LiteLLM's own Admin API (``/model/new``, ``/model/delete``),
+        which persists to the Postgres database this stack already
+        provisions - see ``mlox.services.litellm.client`` and the TUI's
+        LiteLLM settings tab. mlox's job here is standing up the gateway,
+        not duplicating the model-management surface LiteLLM already owns.
         """
         config_path = f"{self.target_path}/litellm-config.yaml"
 
@@ -253,31 +255,6 @@ class LiteLLMDockerService(
                 "redis_port": 6379,
             },
         }
-
-        # Build Ollama model entries while preserving order and removing duplicates
-        deduped_models = list(dict.fromkeys(ollama_models))
-
-        for model in deduped_models:
-            # Allow users to specify fully-qualified provider models (e.g. "ollama/tinyllama").
-            # When no provider prefix is given, default to Ollama.
-            # backend_model = model if "/" in model else f"ollama/{model}"
-            display_name = model.split("/", 1)[-1] if "/" in model else model
-            litellm_params: Dict[str, Any] = {"model": f"ollama/{display_name}"}
-            if self.ollama_host:
-                litellm_params.update(
-                    build_ollama_litellm_params(
-                        self.ollama_host, self.ollama_port, self.ollama_user, self.ollama_pw
-                    )
-                )
-            else:
-                # Older service versions still ship Ollama in the same compose stack.
-                litellm_params["api_base"] = "http://ollama:11434"
-            config["model_list"].append(
-                {
-                    "model_name": display_name,
-                    "litellm_params": litellm_params,
-                }
-            )
 
         config_content = yaml.safe_dump(config, sort_keys=False)
         self.exec.fs_write_file(conn, config_path, config_content)

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from typing import Any
-from urllib.parse import urlsplit
 
 from mlox.service import AbstractSecretManagerService, ServiceCapability
 from mlox.tui.template_forms import TemplateFieldSpec, TemplateFormSpec
@@ -190,46 +189,6 @@ def feast(infra, bundle, config=None) -> TemplateFormSpec:
             "${OFFLINE_STORE_UUID}": values["offline_store_uuid"],
         },
     )
-
-
-def litellm(infra, bundle, config=None) -> TemplateFormSpec:
-    return TemplateFormSpec(
-        title="Add LiteLLM",
-        description=(
-            "Select a separately-deployed Ollama service to serve ollama/* models. "
-            "Add other models/providers (e.g. OpenAI) afterwards via LiteLLM's own "
-            "Admin UI or API."
-        ),
-        fields=[
-            TemplateFieldSpec(
-                "ollama_uuid",
-                "Ollama service",
-                kind="select",
-                options=_service_options(infra, config_prefix="ollama"),
-            ),
-            TemplateFieldSpec(
-                "ollama_models",
-                "Ollama models",
-                default="llama3.2:1b",
-                help="Comma-separated model names.",
-            ),
-        ],
-        submit_label="Add Service",
-        materialize=_materialize_litellm,
-    )
-
-
-def _materialize_litellm(values: dict[str, str], infra) -> dict[str, str]:
-    ollama = _service_by_uuid(infra, values["ollama_uuid"])
-    secrets = _registry_secrets(ollama)
-    parsed = urlsplit(secrets.get("service_url", ""))
-    return {
-        "${OLLAMA_MODELS}": _csv(values.get("ollama_models", "")),
-        "${OLLAMA_HOST}": parsed.hostname or "",
-        "${OLLAMA_PORT}": str(parsed.port or ""),
-        "${OLLAMA_USER}": secrets.get("username", ""),
-        "${OLLAMA_PW}": secrets.get("password", ""),
-    }
 
 
 def ollama(infra, bundle, config=None) -> TemplateFormSpec:
@@ -660,7 +619,7 @@ SETUP_HANDLERS = {
     "kafka-4.1.0-docker": no_params,
     "kubeapps-newest-k3s": no_params,
     "kubeflow-1.10.1-k3s": no_params,
-    "litellm-1.113.5-docker": litellm,
+    "litellm-1.113.5-docker": no_params,
     "milvus-2.5-docker": no_params,
     "minio-release-2025-07-23-docker": no_params,
     "mlflow-3.8.1-docker": no_params,
