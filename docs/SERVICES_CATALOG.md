@@ -4,7 +4,7 @@
 
 The authoritative, exhaustive list of services and servers bundled with MLOX. Generated from the YAML plugin configs; the single source of truth is those configs, not this page.
 
-**43 service configs, 9 server configs.**
+**41 service configs, 9 server configs.**
 
 ---
 
@@ -43,7 +43,6 @@ The authoritative, exhaustive list of services and servers bundled with MLOX. Ge
 | **Kubeflow** | 1.10.1 | kubernetes | A Kubernetes-native platform for machine learning workflows. |
 | **Kubernetes Dashboard** | 7.13.0 | kubernetes | Kubernetes Dashboard is a web-based UI for managing Kubernetes clusters. |
 | **LiteLLM** | 1.113.5 | docker | LiteLLM is an open-source library that simplifies the integration of large language models (LLMs) into applications. |
-| **LiteLLM + Ollama** | 1.77.7 (stable) | docker | LiteLLM is an open-source library that simplifies the integration of large language models (LLMs) into applications. |
 | **Milvus** | 2.5 | docker | Milvus is an open-source vector database designed for scalable similarity search. |
 | **MinIO** | RELEASE.2025-07-23T15-54-02Z-cpuv1 | docker | MinIO is a high-performance, S3 compatible object store. |
 | **MLFlow** | 3.8.1 | docker | MLFlow is an open-source platform for managing the machine learning lifecycle, including experimentation, reproducibility, and deployment. |
@@ -52,7 +51,6 @@ The authoritative, exhaustive list of services and servers bundled with MLOX. Ge
 | **MLFlow Gateway (managed TLS)** | 3.8.1 | kubernetes | MLflow model gateway on k3s using secret-manager-backed TLS. |
 | **MLFlow-MLServer** | 3.8.1 | kubernetes | Deploy an MLflow registry model with MLServer on Kubernetes (k3s). |
 | **MLFlow-MLServer** | 3.8.1 | docker | MLServer is an open-source Python library for building production-ready asynchronous APIs for machine learning models. |
-| **Ollama** | 0.23.3 | docker | Standalone Ollama service with HTTPS and BasicAuth via Traefik. |
 | **Ollama** | 0.40.22 | docker | Standalone Ollama service with HTTPS and BasicAuth via Traefik. |
 | **OpenBao** | 2.5.4 | docker | OpenBao provides a Vault-compatible secret management server. |
 | **OpenTelemetry Collector** | 0.146.1 | docker | OpenTelemetry Collector is a service for collecting and exporting telemetry data. |

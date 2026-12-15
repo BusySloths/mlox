@@ -194,31 +194,6 @@ def feast(infra, bundle, config=None) -> TemplateFormSpec:
 
 def litellm(infra, bundle, config=None) -> TemplateFormSpec:
     return TemplateFormSpec(
-        title="Add LiteLLM + Ollama",
-        fields=[
-            TemplateFieldSpec(
-                "openai_key",
-                "OpenAI key",
-                kind="password",
-                required=False,
-            ),
-            TemplateFieldSpec(
-                "ollama_models",
-                "Ollama models",
-                default="llama3.2:1b",
-                help="Comma-separated model names.",
-            ),
-        ],
-        submit_label="Add Service",
-        materialize=lambda values, infra: {
-            "${OPENAI_KEY}": values.get("openai_key", ""),
-            "${OLLAMA_MODELS}": _csv(values.get("ollama_models", "")),
-        },
-    )
-
-
-def litellm_external_ollama(infra, bundle, config=None) -> TemplateFormSpec:
-    return TemplateFormSpec(
         title="Add LiteLLM",
         description="Select a separately-deployed Ollama service to serve ollama/* models.",
         fields=[
@@ -242,11 +217,11 @@ def litellm_external_ollama(infra, bundle, config=None) -> TemplateFormSpec:
             ),
         ],
         submit_label="Add Service",
-        materialize=_materialize_litellm_external_ollama,
+        materialize=_materialize_litellm,
     )
 
 
-def _materialize_litellm_external_ollama(values: dict[str, str], infra) -> dict[str, str]:
+def _materialize_litellm(values: dict[str, str], infra) -> dict[str, str]:
     ollama = _service_by_uuid(infra, values["ollama_uuid"])
     secrets = _registry_secrets(ollama)
     parsed = urlsplit(secrets.get("service_url", ""))
@@ -688,8 +663,7 @@ SETUP_HANDLERS = {
     "kafka-4.1.0-docker": no_params,
     "kubeapps-newest-k3s": no_params,
     "kubeflow-1.10.1-k3s": no_params,
-    "litellm-ollama-1.77.7-docker": litellm,
-    "litellm-1.113.5-docker": litellm_external_ollama,
+    "litellm-1.113.5-docker": litellm,
     "milvus-2.5-docker": no_params,
     "minio-release-2025-07-23-docker": no_params,
     "mlflow-3.8.1-docker": no_params,
@@ -698,7 +672,6 @@ SETUP_HANDLERS = {
     "mlflow-gateway-3.8.1-k3s-managed-tls": mlflow_gateway_managed_tls,
     "mlflow-mlserver-3.8.1-docker": mlflow_mlserver,
     "mlflow-mlserver-3.8.1-k3s": mlflow_mlserver,
-    "ollama-0.23.3-docker": ollama,
     "ollama-0.40.22-docker": ollama,
     "openbao-docker": no_params,
     "otel-0.146.1-docker": otel,

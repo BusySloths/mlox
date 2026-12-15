@@ -125,7 +125,7 @@ def test_mlflow_gateway_setup_spec_uses_registry_secrets() -> None:
     assert params["${MODEL_REGISTRY_UUID}"] == "registry-1"
 
 
-def test_litellm_external_ollama_setup_spec_uses_ollama_secrets() -> None:
+def test_litellm_setup_spec_uses_ollama_secrets() -> None:
     ollama = SimpleNamespace(
         uuid="ollama-1",
         name="Ollama",
@@ -142,7 +142,7 @@ def test_litellm_external_ollama_setup_spec_uses_ollama_secrets() -> None:
         services=lambda: [ollama],
         get_service_by_uuid=lambda uuid: ollama if uuid == ollama.uuid else None,
     )
-    spec = service_setup.litellm_external_ollama(infra, None, SimpleNamespace(name="LiteLLM"))
+    spec = service_setup.litellm(infra, None, SimpleNamespace(name="LiteLLM"))
 
     assert spec.fields[0].options == [("Ollama (ollama-1)", "ollama-1")]
 
@@ -298,7 +298,6 @@ def test_all_builtin_service_configs_have_tui_setup_handlers() -> None:
         "kafka-4.1.0-docker",
         "kubeapps-newest-k3s",
         "kubeflow-1.10.1-k3s",
-        "litellm-ollama-1.77.7-docker",
         "litellm-1.113.5-docker",
         "milvus-2.5-docker",
         "minio-release-2025-07-23-docker",
@@ -308,7 +307,6 @@ def test_all_builtin_service_configs_have_tui_setup_handlers() -> None:
         "mlflow-gateway-3.8.1-k3s-managed-tls",
         "mlflow-mlserver-3.8.1-docker",
         "mlflow-mlserver-3.8.1-k3s",
-        "ollama-0.23.3-docker",
         "ollama-0.40.22-docker",
         "openbao-docker",
         "otel-0.146.1-docker",
