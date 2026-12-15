@@ -14,7 +14,6 @@ Related modules (plain-text links):
 - mlox.services.litellm.ui
 """
 
-import base64
 import logging
 import json
 
@@ -30,6 +29,7 @@ from mlox.service import (
     AbstractAppService,
     ServiceCapability,
 )
+from mlox.services.litellm.client import build_ollama_litellm_params
 
 
 # Configure logging (optional, but recommended)
@@ -235,18 +235,6 @@ class LiteLLMDockerService(
 
         return secrets
 
-    def _ollama_api_base(self) -> str:
-        """Build the api_base LiteLLM should target for the ollama/* provider.
-
-        Falls back to the bundled-container hostname for older service
-        versions that still ship Ollama in the same compose stack.
-        """
-        if not self.ollama_host:
-            return "http://ollama:11434"
-        if self.ollama_port:
-            return f"https://{self.ollama_host}:{self.ollama_port}"
-        return f"https://{self.ollama_host}"
-
     def write_litellm_config(self, conn, ollama_models: List[str]) -> None:
         """Generate a LiteLLM config seeding the selected Ollama models.
 
@@ -274,21 +262,16 @@ class LiteLLMDockerService(
             # When no provider prefix is given, default to Ollama.
             # backend_model = model if "/" in model else f"ollama/{model}"
             display_name = model.split("/", 1)[-1] if "/" in model else model
-            litellm_params: Dict[str, Any] = {
-                "model": f"ollama/{display_name}",
-                "api_base": self._ollama_api_base(),
-            }
+            litellm_params: Dict[str, Any] = {"model": f"ollama/{display_name}"}
             if self.ollama_host:
-                # Externally/separately-deployed Ollama sits behind Traefik's
-                # self-signed TLS + BasicAuth, matching OllamaDockerService.
-                litellm_params["ssl_verify"] = False
-                if self.ollama_user:
-                    token = base64.b64encode(
-                        f"{self.ollama_user}:{self.ollama_pw}".encode("utf-8")
-                    ).decode("utf-8")
-                    litellm_params["extra_headers"] = {
-                        "Authorization": f"Basic {token}"
-                    }
+                litellm_params.update(
+                    build_ollama_litellm_params(
+                        self.ollama_host, self.ollama_port, self.ollama_user, self.ollama_pw
+                    )
+                )
+            else:
+                # Older service versions still ship Ollama in the same compose stack.
+                litellm_params["api_base"] = "http://ollama:11434"
             config["model_list"].append(
                 {
                     "model_name": display_name,
