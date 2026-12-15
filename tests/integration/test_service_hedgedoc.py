@@ -1,12 +1,13 @@
 """End-to-end HedgeDoc deployment on the disposable Multipass Docker server.
 
-Covers HTTPS through the self-signed Traefik proxy and persistence across
-restarts. HedgeDoc keeps its own default account system, so this test does
-not exercise sign-up/login flows.
+Covers HTTPS through the self-signed Traefik proxy, persistence across
+restarts, and that HedgeDoc's default local account system (email/password
+sign-up, left unlocked by MLOX) actually works end to end.
 """
 from __future__ import annotations
 
 import time
+import uuid
 
 import pytest
 import requests
@@ -71,16 +72,37 @@ def _wait_for_https(service, bundle, *, timeout=300):
     pytest.fail(f"HedgeDoc did not become reachable via HTTPS: {last}")
 
 
-def test_https_reachable_and_registration_open(hedgedoc):
+def test_https_reachable_and_local_signup_works(hedgedoc):
     bundle, _, service = hedgedoc
     assert service.service_urls["Web UI"].startswith("https://")
 
     home = requests.get(service.service_urls["Web UI"] + "/", verify=False, timeout=10)
     assert home.status_code == 200
 
-    # Registration is left at HedgeDoc's default (not locked down by MLOX).
-    register = requests.get(service.service_urls["Web UI"] + "/register", verify=False, timeout=10)
-    assert register.status_code == 200
+    # Registration is left at HedgeDoc's default (not locked down by MLOX):
+    # /register and /login are POST-only form targets, not pages, so exercise
+    # the actual sign-up -> sign-in flow with a session to prove it is open.
+    email, password = f"mlox-it-{uuid.uuid4().hex[:8]}@example.org", uuid.uuid4().hex
+    session = requests.Session()
+    register = session.post(
+        service.service_urls["Web UI"] + "/register",
+        data={"email": email, "password": password},
+        verify=False, timeout=10, allow_redirects=False,
+    )
+    assert register.status_code in (302, 303)
+
+    login = session.post(
+        service.service_urls["Web UI"] + "/login",
+        data={"email": email, "password": password},
+        verify=False, timeout=10, allow_redirects=False,
+    )
+    assert login.status_code in (302, 303)
+
+    # Both success and failure redirect to "/", so check the session is
+    # actually authenticated rather than trusting the redirect status alone.
+    me = session.get(service.service_urls["Web UI"] + "/me", verify=False, timeout=10)
+    assert me.status_code == 200
+    assert me.json()["status"] == "ok"
 
     with bundle.server.get_server_connection() as conn:
         assert service.check(conn)["status"] == "running"
