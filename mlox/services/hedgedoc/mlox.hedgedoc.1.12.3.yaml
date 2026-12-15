@@ -1,0 +1,47 @@
+id: hedgedoc-1.12.3-docker
+name: HedgeDoc
+version: 1.12.3
+maintainer: Busy Sloths
+description_short: Write and edit Markdown documents together in real time in a
+  web browser.
+description: HedgeDoc is a self-hosted, open-source collaborative Markdown editor.
+  Multiple people can write the same document at once, see each other's cursors
+  and changes, and share a link to a note. This deployment serves the web UI
+  through Traefik over HTTPS (self-signed by default) and stores notes in a
+  bundled PostgreSQL database. HedgeDoc's own account system (local sign-up with
+  email/password) is left at its defaults.
+links:
+  project: https://hedgedoc.org/
+  documentation: https://docs.hedgedoc.org/
+  changelog: https://github.com/hedgedoc/hedgedoc/releases
+  container_image: https://quay.io/repository/hedgedoc/hedgedoc?tab=tags
+requirements:
+  cpus: 1.0
+  ram_gb: 1.0
+  disk_gb: 5.0
+groups:
+  service: null
+  application: null
+  backend:
+    docker: null
+capabilities:
+  service:
+  - logs
+  - app
+  - health
+  backend:
+  - docker
+ports:
+  web_ui: 3000
+build:
+  class_name: mlox.services.hedgedoc.docker.HedgeDocDockerService
+  params:
+    name: hedgedoc-1.12.3
+    template: hedgedoc/docker-compose-hedgedoc-1.12.3.yaml
+    target_path: ${MLOX_USER_HOME}/mlox-hedgedoc
+    port: ${MLOX_AUTO_PORT_WEB_UI}
+    app_port: 3000
+    tls_mode: ${APP_TLS_MODE}
+    tls_secret_manager_uuid: ${APP_TLS_SECRET_MANAGER_UUID}
+    tls_secret_name: ${APP_TLS_SECRET_NAME}
+    hostname: ${APP_HOSTNAME}
