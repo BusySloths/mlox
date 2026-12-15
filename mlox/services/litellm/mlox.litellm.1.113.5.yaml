@@ -19,7 +19,7 @@ links:
   changelog: https://litellm.vercel.app/
 requirements:
   cpus: 2.0
-  ram_gb: 4.0
+  ram_gb: 6.0
   disk_gb: 10.0
 groups:
   llm: null

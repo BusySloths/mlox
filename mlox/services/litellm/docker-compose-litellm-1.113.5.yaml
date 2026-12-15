@@ -66,8 +66,12 @@ services:
       - ./cert.pem:/app/ssl.crt
       - ./key.pem:/app/ssl.key
     # You can change the port or number of workers as per your requirements or pass any new supported CLI augument. Make sure the port passed here matches with the container port defined above in `ports` value
+    # v1.113.5 is a much heavier process than older releases (~500MB RSS per
+    # worker observed locally): 8 workers can exceed a modest host's/container's
+    # memory budget and get OOM-killed shortly after a seemingly clean start.
+    # Keep workers low by default; raise it back up on a host with enough RAM.
     command:
-      ["--config", "/app/config.yaml", "--port", "4000", "--num_workers", "8"]
+      ["--config", "/app/config.yaml", "--port", "4000", "--num_workers", "2"]
     networks:
       - litellm-net
     depends_on:
