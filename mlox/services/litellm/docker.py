@@ -14,6 +14,7 @@ Related modules (plain-text links):
 - mlox.services.litellm.ui
 """
 
+import base64
 import logging
 import json
 
@@ -51,7 +52,6 @@ class LiteLLMDockerService(
     }
     web_ui_url_label = "Login"
     web_ui_login_fields = ("username", "password")
-    ollama_script: str
     litellm_config: str
     ui_user: str
     ui_pw: str
@@ -60,7 +60,12 @@ class LiteLLMDockerService(
     slack_webhook: str
     api_key: str
     openai_key: str
+    ollama_script: str = ""
     ollama_models: List[str] = field(default_factory=list)
+    ollama_host: str = ""
+    ollama_port: str | int = ""
+    ollama_user: str = ""
+    ollama_pw: str = ""
     compose_service_names: Dict[str, str] = field(
         init=False,
         default_factory=lambda: {
@@ -78,10 +83,11 @@ class LiteLLMDockerService(
         self.exec.fs_copy(
             conn, str(template), f"{self.target_path}/{self.target_docker_script}"
         )
-        ollama_script = self.resolve_asset(self.ollama_script)
-        self.exec.fs_copy(
-            conn, str(ollama_script), f"{self.target_path}/entrypoint.sh"
-        )
+        if self.ollama_script:
+            ollama_script = self.resolve_asset(self.ollama_script)
+            self.exec.fs_copy(
+                conn, str(ollama_script), f"{self.target_path}/entrypoint.sh"
+            )
         self.write_litellm_config(conn, self.ollama_models, self.openai_key)
         self.exec.tls_setup(conn, conn.host, self.target_path)
 
@@ -110,8 +116,9 @@ class LiteLLMDockerService(
             "LiteLLM": f"{self.name}-litellm",
             "LiteLLM Database": f"{self.name}-postgres",
             "LiteLLM Redis": f"{self.name}-redis",
-            "Ollama": f"{self.name}-ollama",
         }
+        if not self.ollama_host:
+            self.compose_service_names["Ollama"] = f"{self.name}-ollama"
 
         self.service_urls["Login"] = (
             f"https://{conn.host}:{self.ui_port}/fallback/login"
@@ -229,6 +236,18 @@ class LiteLLMDockerService(
 
         return secrets
 
+    def _ollama_api_base(self) -> str:
+        """Build the api_base LiteLLM should target for the ollama/* provider.
+
+        Falls back to the bundled-container hostname for older service
+        versions that still ship Ollama in the same compose stack.
+        """
+        if not self.ollama_host:
+            return "http://ollama:11434"
+        if self.ollama_port:
+            return f"https://{self.ollama_host}:{self.ollama_port}"
+        return f"https://{self.ollama_host}"
+
     def write_litellm_config(
         self, conn, ollama_models: List[str], openai_api_key: str = ""
     ) -> None:
@@ -252,13 +271,25 @@ class LiteLLMDockerService(
             # When no provider prefix is given, default to Ollama.
             # backend_model = model if "/" in model else f"ollama/{model}"
             display_name = model.split("/", 1)[-1] if "/" in model else model
+            litellm_params: Dict[str, Any] = {
+                "model": f"ollama/{display_name}",
+                "api_base": self._ollama_api_base(),
+            }
+            if self.ollama_host:
+                # Externally/separately-deployed Ollama sits behind Traefik's
+                # self-signed TLS + BasicAuth, matching OllamaDockerService.
+                litellm_params["ssl_verify"] = False
+                if self.ollama_user:
+                    token = base64.b64encode(
+                        f"{self.ollama_user}:{self.ollama_pw}".encode("utf-8")
+                    ).decode("utf-8")
+                    litellm_params["extra_headers"] = {
+                        "Authorization": f"Basic {token}"
+                    }
             config["model_list"].append(
                 {
                     "model_name": display_name,
-                    "litellm_params": {
-                        "model": f"ollama/{display_name}",
-                        "api_base": "http://ollama:11434",
-                    },
+                    "litellm_params": litellm_params,
                 }
             )
 

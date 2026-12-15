@@ -17,14 +17,18 @@ logger = logging.getLogger(__name__)
 requests.packages.urllib3.disable_warnings()  # type: ignore[attr-defined]
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(
+    scope="module",
+    params=["mlox.ollama.0.23.3.yaml", "mlox.ollama.0.40.22.yaml"],
+    ids=["0.23.3", "0.40.22"],
+)
 def install_ollama_service(ubuntu_docker_server, request):
     """Install and start the standalone Ollama service on the provided server."""
     infra = Infrastructure()
     bundle = Bundle(name=ubuntu_docker_server.ip, server=ubuntu_docker_server)
     infra.bundles.append(bundle)
 
-    config = load_config(get_stacks_path(), "/ollama", "mlox.ollama.0.23.3.yaml")
+    config = load_config(get_stacks_path(), "/ollama", request.param)
     params = {"${OLLAMA_MODELS}": []}
 
     bundle_added = add_service(infra, ubuntu_docker_server.ip, config, params=params)

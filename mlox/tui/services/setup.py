@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from urllib.parse import urlsplit
 
 from mlox.service import AbstractSecretManagerService, ServiceCapability
 from mlox.tui.template_forms import TemplateFieldSpec, TemplateFormSpec
@@ -214,6 +215,49 @@ def litellm(infra, bundle, config=None) -> TemplateFormSpec:
             "${OLLAMA_MODELS}": _csv(values.get("ollama_models", "")),
         },
     )
+
+
+def litellm_external_ollama(infra, bundle, config=None) -> TemplateFormSpec:
+    return TemplateFormSpec(
+        title="Add LiteLLM",
+        description="Select a separately-deployed Ollama service to serve ollama/* models.",
+        fields=[
+            TemplateFieldSpec(
+                "ollama_uuid",
+                "Ollama service",
+                kind="select",
+                options=_service_options(infra, config_prefix="ollama"),
+            ),
+            TemplateFieldSpec(
+                "openai_key",
+                "OpenAI key",
+                kind="password",
+                required=False,
+            ),
+            TemplateFieldSpec(
+                "ollama_models",
+                "Ollama models",
+                default="llama3.2:1b",
+                help="Comma-separated model names.",
+            ),
+        ],
+        submit_label="Add Service",
+        materialize=_materialize_litellm_external_ollama,
+    )
+
+
+def _materialize_litellm_external_ollama(values: dict[str, str], infra) -> dict[str, str]:
+    ollama = _service_by_uuid(infra, values["ollama_uuid"])
+    secrets = _registry_secrets(ollama)
+    parsed = urlsplit(secrets.get("service_url", ""))
+    return {
+        "${OPENAI_KEY}": values.get("openai_key", ""),
+        "${OLLAMA_MODELS}": _csv(values.get("ollama_models", "")),
+        "${OLLAMA_HOST}": parsed.hostname or "",
+        "${OLLAMA_PORT}": str(parsed.port or ""),
+        "${OLLAMA_USER}": secrets.get("username", ""),
+        "${OLLAMA_PW}": secrets.get("password", ""),
+    }
 
 
 def ollama(infra, bundle, config=None) -> TemplateFormSpec:
@@ -645,6 +689,7 @@ SETUP_HANDLERS = {
     "kubeapps-newest-k3s": no_params,
     "kubeflow-1.10.1-k3s": no_params,
     "litellm-ollama-1.77.7-docker": litellm,
+    "litellm-1.113.5-docker": litellm_external_ollama,
     "milvus-2.5-docker": no_params,
     "minio-release-2025-07-23-docker": no_params,
     "mlflow-3.8.1-docker": no_params,
@@ -654,6 +699,7 @@ SETUP_HANDLERS = {
     "mlflow-mlserver-3.8.1-docker": mlflow_mlserver,
     "mlflow-mlserver-3.8.1-k3s": mlflow_mlserver,
     "ollama-0.23.3-docker": ollama,
+    "ollama-0.40.22-docker": ollama,
     "openbao-docker": no_params,
     "otel-0.146.1-docker": otel,
     "postgres-16-bullseye-docker": postgres,

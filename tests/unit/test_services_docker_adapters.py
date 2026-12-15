@@ -1930,6 +1930,40 @@ def test_litellm_setup_config_and_check_states(conn):
     assert service.check(conn)["status"] == "starting"
 
 
+def test_litellm_setup_with_external_ollama_builds_authenticated_config(conn):
+    import base64
+
+    service = _set_exec(
+        LiteLLMDockerService(
+            **BASE,
+            litellm_config="litellm/litellm-config.yaml",
+            ui_user="litellm",
+            ui_pw="pw",
+            ui_port="8000",
+            service_port="4000",
+            slack_webhook="",
+            api_key="k",
+            openai_key="",
+            ollama_models=["llama3.2:1b"],
+            ollama_host="10.0.0.5",
+            ollama_port="11434",
+            ollama_user="admin",
+            ollama_pw="s3cr3t",
+        ),
+        FakeExec(),
+    )
+
+    service.setup(conn)
+
+    assert "Ollama" not in service.compose_service_names
+
+    rendered = service.exec.files["/tmp/stack/litellm-config.yaml"]
+    assert "api_base: https://10.0.0.5:11434" in rendered
+    assert "ssl_verify: false" in rendered
+    token = base64.b64encode(b"admin:s3cr3t").decode("utf-8")
+    assert f"Authorization: Basic {token}" in rendered
+
+
 def test_tsm_service_get_secret_manager_paths(monkeypatch):
     class _Tiny:
         def __init__(self, *args, **kwargs):

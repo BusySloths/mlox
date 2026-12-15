@@ -125,6 +125,44 @@ def test_mlflow_gateway_setup_spec_uses_registry_secrets() -> None:
     assert params["${MODEL_REGISTRY_UUID}"] == "registry-1"
 
 
+def test_litellm_external_ollama_setup_spec_uses_ollama_secrets() -> None:
+    ollama = SimpleNamespace(
+        uuid="ollama-1",
+        name="Ollama",
+        service_config_id="ollama-0.40.22-docker",
+        get_secrets=lambda: {
+            "ollama_basic_auth": {
+                "username": "admin",
+                "password": "s3cr3t",
+                "service_url": "https://10.0.0.5:11434",
+            }
+        },
+    )
+    infra = SimpleNamespace(
+        services=lambda: [ollama],
+        get_service_by_uuid=lambda uuid: ollama if uuid == ollama.uuid else None,
+    )
+    spec = service_setup.litellm_external_ollama(infra, None, SimpleNamespace(name="LiteLLM"))
+
+    assert spec.fields[0].options == [("Ollama (ollama-1)", "ollama-1")]
+
+    params = spec.params(
+        {
+            "ollama_uuid": "ollama-1",
+            "openai_key": "sk-test",
+            "ollama_models": "llama3.2:1b, mistral",
+        },
+        infra,
+    )
+
+    assert params["${OPENAI_KEY}"] == "sk-test"
+    assert params["${OLLAMA_MODELS}"] == "llama3.2:1b,mistral"
+    assert params["${OLLAMA_HOST}"] == "10.0.0.5"
+    assert params["${OLLAMA_PORT}"] == "11434"
+    assert params["${OLLAMA_USER}"] == "admin"
+    assert params["${OLLAMA_PW}"] == "s3cr3t"
+
+
 def test_managed_tls_gateway_selects_secret_manager_reference() -> None:
     class SecretManager:
         def list_secrets(self, keys_only=False):
@@ -261,6 +299,7 @@ def test_all_builtin_service_configs_have_tui_setup_handlers() -> None:
         "kubeapps-newest-k3s",
         "kubeflow-1.10.1-k3s",
         "litellm-ollama-1.77.7-docker",
+        "litellm-1.113.5-docker",
         "milvus-2.5-docker",
         "minio-release-2025-07-23-docker",
         "mlflow-3.8.1-docker",
@@ -270,6 +309,7 @@ def test_all_builtin_service_configs_have_tui_setup_handlers() -> None:
         "mlflow-mlserver-3.8.1-docker",
         "mlflow-mlserver-3.8.1-k3s",
         "ollama-0.23.3-docker",
+        "ollama-0.40.22-docker",
         "openbao-docker",
         "otel-0.146.1-docker",
         "postgres-16-bullseye-docker",
