@@ -51,7 +51,6 @@ build:
     slack_webhook: ''
     api_key: ${MLOX_AUTO_API_KEY}
     ollama_models: ${OLLAMA_MODELS}
-    openai_key: ${OPENAI_KEY}
     ollama_host: ${OLLAMA_HOST}
     ollama_port: ${OLLAMA_PORT}
     ollama_user: ${OLLAMA_USER}

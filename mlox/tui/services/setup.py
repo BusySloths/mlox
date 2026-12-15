@@ -195,19 +195,17 @@ def feast(infra, bundle, config=None) -> TemplateFormSpec:
 def litellm(infra, bundle, config=None) -> TemplateFormSpec:
     return TemplateFormSpec(
         title="Add LiteLLM",
-        description="Select a separately-deployed Ollama service to serve ollama/* models.",
+        description=(
+            "Select a separately-deployed Ollama service to serve ollama/* models. "
+            "Add other models/providers (e.g. OpenAI) afterwards via LiteLLM's own "
+            "Admin UI or API."
+        ),
         fields=[
             TemplateFieldSpec(
                 "ollama_uuid",
                 "Ollama service",
                 kind="select",
                 options=_service_options(infra, config_prefix="ollama"),
-            ),
-            TemplateFieldSpec(
-                "openai_key",
-                "OpenAI key",
-                kind="password",
-                required=False,
             ),
             TemplateFieldSpec(
                 "ollama_models",
@@ -226,7 +224,6 @@ def _materialize_litellm(values: dict[str, str], infra) -> dict[str, str]:
     secrets = _registry_secrets(ollama)
     parsed = urlsplit(secrets.get("service_url", ""))
     return {
-        "${OPENAI_KEY}": values.get("openai_key", ""),
         "${OLLAMA_MODELS}": _csv(values.get("ollama_models", "")),
         "${OLLAMA_HOST}": parsed.hostname or "",
         "${OLLAMA_PORT}": str(parsed.port or ""),

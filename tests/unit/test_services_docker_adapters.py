@@ -1908,7 +1908,6 @@ def test_litellm_setup_config_and_check_states(conn):
             service_port="4000",
             slack_webhook="https://hooks.slack.test",
             api_key="k",
-            openai_key="sk-key",
             ollama_models=["llama3", "llama3", "mistral"],
         ),
         FakeExec(),
@@ -1916,7 +1915,6 @@ def test_litellm_setup_config_and_check_states(conn):
 
     service.setup(conn)
     rendered = service.exec.files["/tmp/stack/litellm-config.yaml"]
-    assert "gpt-4o-mini" in rendered
     assert rendered.count("model_name: llama3") == 1
     assert rendered.count("model_name: mistral") == 1
 
@@ -1943,7 +1941,6 @@ def test_litellm_setup_with_external_ollama_builds_authenticated_config(conn):
             service_port="4000",
             slack_webhook="",
             api_key="k",
-            openai_key="",
             ollama_models=["llama3.2:1b"],
             ollama_host="10.0.0.5",
             ollama_port="11434",

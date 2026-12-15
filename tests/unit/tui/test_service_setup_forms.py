@@ -149,13 +149,11 @@ def test_litellm_setup_spec_uses_ollama_secrets() -> None:
     params = spec.params(
         {
             "ollama_uuid": "ollama-1",
-            "openai_key": "sk-test",
             "ollama_models": "llama3.2:1b, mistral",
         },
         infra,
     )
 
-    assert params["${OPENAI_KEY}"] == "sk-test"
     assert params["${OLLAMA_MODELS}"] == "llama3.2:1b,mistral"
     assert params["${OLLAMA_HOST}"] == "10.0.0.5"
     assert params["${OLLAMA_PORT}"] == "11434"

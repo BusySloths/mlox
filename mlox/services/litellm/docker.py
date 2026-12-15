@@ -59,7 +59,6 @@ class LiteLLMDockerService(
     service_port: str | int
     slack_webhook: str
     api_key: str
-    openai_key: str
     ollama_script: str = ""
     ollama_models: List[str] = field(default_factory=list)
     ollama_host: str = ""
@@ -88,7 +87,7 @@ class LiteLLMDockerService(
             self.exec.fs_copy(
                 conn, str(ollama_script), f"{self.target_path}/entrypoint.sh"
             )
-        self.write_litellm_config(conn, self.ollama_models, self.openai_key)
+        self.write_litellm_config(conn, self.ollama_models)
         self.exec.tls_setup(conn, conn.host, self.target_path)
 
         env_path = f"{self.target_path}/{self.target_docker_env}"
@@ -248,10 +247,14 @@ class LiteLLMDockerService(
             return f"https://{self.ollama_host}:{self.ollama_port}"
         return f"https://{self.ollama_host}"
 
-    def write_litellm_config(
-        self, conn, ollama_models: List[str], openai_api_key: str = ""
-    ) -> None:
-        """Generate a LiteLLM config based on selected models and optional OpenAI access."""
+    def write_litellm_config(self, conn, ollama_models: List[str]) -> None:
+        """Generate a LiteLLM config seeding the selected Ollama models.
+
+        Further models/providers (e.g. OpenAI) are added afterwards through
+        LiteLLM's own Admin UI/API (/model/new), which persists to the
+        Postgres database this stack already provisions - mlox does not need
+        to duplicate that model-management surface at creation time.
+        """
         config_path = f"{self.target_path}/litellm-config.yaml"
 
         config: Dict[str, Any] = {
@@ -290,17 +293,6 @@ class LiteLLMDockerService(
                 {
                     "model_name": display_name,
                     "litellm_params": litellm_params,
-                }
-            )
-
-        if openai_api_key:
-            config["model_list"].append(
-                {
-                    "model_name": "gpt-4o-mini",
-                    "litellm_params": {
-                        "model": "gpt-4o-mini",
-                        "api_key": openai_api_key,
-                    },
                 }
             )
 
