@@ -18,6 +18,9 @@ class LogTestApp(App):
     def compose(self) -> ComposeResult:
         yield LogPanel(id="selection-logs")
 
+    def copy_to_clipboard(self, text: str) -> None:
+        self.copied_text = text
+
 
 def test_logs_have_room_and_ignore_late_results_after_source_change():
     async def exercise():
@@ -82,6 +85,33 @@ def test_log_toolbar_fits_a_narrow_panel():
             fetch = app.query_one("#log-fetch", Button)
             assert fetch.region.right <= controls.region.right
             assert fetch.region.height == 3
+
+    asyncio.run(exercise())
+
+
+def test_copy_logs_button_copies_fetched_logs_to_clipboard():
+    async def exercise():
+        app = LogTestApp()
+        service = SimpleNamespace(
+            compose_service_names={"App": "app"}, exec=SimpleNamespace(history=[]),
+            capabilities={"logs"}, log_labels=lambda: ["App"],
+            log_tail=lambda conn, label, tail: "",
+        )
+        async with app.run_test() as pilot:
+            panel = app.query_one(LogPanel)
+            panel.selection = SelectionInfo(type="service", service=service)
+            await pilot.pause()
+
+            panel.query_one("#log-copy", Button).press()
+            await pilot.pause()
+            assert "No logs" in str(panel.status.render())
+
+            panel._finish_fetch(panel._request_generation, "line one\nline two", None)
+            await pilot.pause()
+            panel.query_one("#log-copy", Button).press()
+            await pilot.pause()
+            assert app.copied_text == "line one\nline two"
+            assert "copied" in str(panel.status.render())
 
     asyncio.run(exercise())
 
