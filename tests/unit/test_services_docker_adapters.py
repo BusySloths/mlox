@@ -1939,6 +1939,13 @@ def test_litellm_setup_writes_empty_model_list_and_check_states(conn):
     rendered = service.exec.files["/tmp/stack/litellm-config.yaml"]
     assert "model_list: []" in rendered
 
+    # The compose file maps only ui_port to the container's internal 4000;
+    # "Service" must resolve to the host-reachable ui_port, not that
+    # internal container port, or every real client (chat completions,
+    # the TUI's model-management client) gets connection refused.
+    assert service.service_urls["Service"] == "https://example.test:8000"
+    assert service.service_ports["Service"] == 8000
+
     for compose_name in service.compose_service_names.values():
         service.exec.service_states[compose_name] = "running"
     assert service.check(conn)["status"] == "running"

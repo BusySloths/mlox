@@ -5,12 +5,13 @@ from typing import Any
 
 from textual import on
 from textual.app import ComposeResult
-from textual.containers import Horizontal, VerticalScroll
-from textual.widgets import Button, DataTable, Input, Select, Static
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widgets import Button, DataTable, Select, Static
 
 from mlox.application.use_cases.litellm import (
     add_ollama_model,
     list_models,
+    list_models_for_ollama_service,
     list_ollama_services,
     remove_model,
 )
@@ -24,21 +25,26 @@ class LiteLLMSettingsPanel(VerticalScroll):
 
     def compose(self) -> ComposeResult:
         yield Static("LiteLLM Models", classes="litellm-title")
-        with Horizontal(classes="litellm-actions"):
-            yield Button("Refresh", id="litellm-refresh", variant="primary")
-            yield Button("Remove Selected", id="litellm-remove", variant="warning")
         table = DataTable(id="litellm-models")
         table.cursor_type = "row"
         table.add_columns("Model name", "Provider model", "API base", "Model ID")
         yield table
-        yield Static(
-            "Add a model served by an existing Ollama service.",
-            classes="litellm-subtitle",
-        )
-        with Horizontal(classes="litellm-add"):
-            yield Input(placeholder="Model name, e.g. llama3.2:1b", id="litellm-model-name")
+        with Horizontal(classes="litellm-actions"):
+            yield Button("Refresh", id="litellm-refresh", variant="primary")
+            yield Button("Remove selected", id="litellm-remove", variant="warning")
+
+        with Vertical(classes="litellm-add"):
+            yield Static(
+                "Add a model served by an existing Ollama service",
+                classes="litellm-subtitle",
+            )
             yield Select([], prompt="Ollama service", id="litellm-ollama-select")
-            yield Button("Add Model", id="litellm-add", variant="success")
+            with Horizontal(classes="litellm-add-row"):
+                yield Select(
+                    [], prompt="Model", id="litellm-model-select", disabled=True
+                )
+                yield Button("Add model", id="litellm-add", variant="success")
+
         yield Static("", id="litellm-message", markup=False)
 
     def on_mount(self) -> None:
@@ -89,19 +95,38 @@ class LiteLLMSettingsPanel(VerticalScroll):
             )
         self.query_one("#litellm-message", Static).update(result.message)
 
+    @on(Select.Changed, "#litellm-ollama-select")
+    def ollama_changed(self, event: Select.Changed) -> None:
+        model_select = self.query_one("#litellm-model-select", Select)
+        if event.value is Select.NULL:
+            model_select.set_options([])
+            model_select.disabled = True
+            return
+        options = list_models_for_ollama_service(self.infra, str(event.value))
+        model_select.set_options(options)
+        model_select.disabled = not options
+        if not options:
+            self.query_one("#litellm-message", Static).update(
+                "Selected Ollama service has no pulled models yet."
+            )
+
     @on(Button.Pressed, "#litellm-add")
     def add_pressed(self) -> None:
-        model_name = self.query_one("#litellm-model-name", Input).value.strip()
-        ollama_uuid = self.query_one("#litellm-ollama-select", Select).value
-        if not model_name or not ollama_uuid:
+        ollama_select = self.query_one("#litellm-ollama-select", Select)
+        model_select = self.query_one("#litellm-model-select", Select)
+        if ollama_select.value is Select.NULL or model_select.value is Select.NULL:
             self.query_one("#litellm-message", Static).update(
-                "Enter a model name and pick an Ollama service."
+                "Pick an Ollama service and a model."
             )
             return
+        model_name = str(model_select.value)
         self.query_one("#litellm-message", Static).update(f"Adding {model_name}…")
         self._run(
             lambda: add_ollama_model(
-                self.infra, self.service, model_name=model_name, ollama_uuid=str(ollama_uuid)
+                self.infra,
+                self.service,
+                model_name=model_name,
+                ollama_uuid=str(ollama_select.value),
             ),
             self._after_add,
             "litellm-add",
@@ -110,7 +135,6 @@ class LiteLLMSettingsPanel(VerticalScroll):
     def _after_add(self, result) -> None:
         self.query_one("#litellm-message", Static).update(result.message)
         if result.success:
-            self.query_one("#litellm-model-name", Input).value = ""
             self._refresh()
 
     @on(Button.Pressed, "#litellm-remove")

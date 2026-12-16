@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from textual.app import App, ComposeResult
 from textual.coordinate import Coordinate
-from textual.widgets import DataTable, Input, Select, Static
+from textual.widgets import DataTable, Select, Static
 
 from mlox.application.use_cases import litellm as litellm_use_cases
 from mlox.tui.services.litellm import LiteLLMSettingsPanel
@@ -46,6 +46,7 @@ def make_infra():
         uuid="ollama-1",
         name="Ollama",
         service_config_id="ollama-0.40.22-docker",
+        ollama_models=["tinyllama", "qwen2.5:0.5b"],
         get_secrets=lambda: {
             "ollama_basic_auth": {
                 "username": "admin",
@@ -74,6 +75,31 @@ def test_panel_lists_models_and_offers_the_ollama_picker(monkeypatch):
             assert table.row_count == 1
             select = panel.query_one("#litellm-ollama-select", Select)
             assert select.value is not None or select._options  # options were populated
+            assert panel.query_one("#litellm-model-select", Select).disabled
+
+    asyncio.run(exercise())
+
+
+def test_selecting_an_ollama_service_populates_its_pulled_models(monkeypatch):
+    monkeypatch.setattr(litellm_use_cases, "LiteLLMClient", FakeClient)
+
+    async def exercise():
+        panel = LiteLLMSettingsPanel(make_infra(), None, make_service())
+
+        class TestApp(App):
+            def compose(self) -> ComposeResult:
+                yield panel
+
+        async with TestApp().run_test() as pilot:
+            await pilot.pause(0.3)
+            panel.query_one("#litellm-ollama-select", Select).value = "ollama-1"
+            await pilot.pause(0.1)
+            model_select = panel.query_one("#litellm-model-select", Select)
+            assert not model_select.disabled
+            assert [v for _, v in model_select._options if v is not Select.NULL] == [
+                "tinyllama",
+                "qwen2.5:0.5b",
+            ]
 
     asyncio.run(exercise())
 
@@ -90,12 +116,12 @@ def test_panel_adds_and_removes_a_model(monkeypatch):
 
         async with TestApp().run_test() as pilot:
             await pilot.pause(0.3)
-            panel.query_one("#litellm-model-name", Input).value = "qwen2.5:0.5b"
             panel.query_one("#litellm-ollama-select", Select).value = "ollama-1"
+            await pilot.pause(0.1)
+            panel.query_one("#litellm-model-select", Select).value = "qwen2.5:0.5b"
             panel.add_pressed()
             await pilot.pause(0.3)
-            # A successful add clears the input and re-triggers a model-list refresh.
-            assert panel.query_one("#litellm-model-name", Input).value == ""
+            # A successful add re-triggers a model-list refresh.
             assert "Models loaded." in str(panel.query_one("#litellm-message", Static).render())
 
             panel.query_one("#litellm-models", DataTable).cursor_coordinate = Coordinate(0, 0)
@@ -106,7 +132,7 @@ def test_panel_adds_and_removes_a_model(monkeypatch):
     asyncio.run(exercise())
 
 
-def test_panel_requires_model_name_and_ollama_selection(monkeypatch):
+def test_panel_requires_ollama_and_model_selection(monkeypatch):
     monkeypatch.setattr(litellm_use_cases, "LiteLLMClient", FakeClient)
 
     async def exercise():
@@ -121,6 +147,51 @@ def test_panel_requires_model_name_and_ollama_selection(monkeypatch):
             panel.add_pressed()
             await pilot.pause(0.1)
             message = str(panel.query_one("#litellm-message", Static).render())
-            assert "Enter a model name" in message
+            assert "Pick an Ollama service" in message
+
+    asyncio.run(exercise())
+
+
+def test_panel_requires_a_model_selection_even_with_an_ollama_service_picked(monkeypatch):
+    monkeypatch.setattr(litellm_use_cases, "LiteLLMClient", FakeClient)
+
+    async def exercise():
+        panel = LiteLLMSettingsPanel(make_infra(), None, make_service())
+
+        class TestApp(App):
+            def compose(self) -> ComposeResult:
+                yield panel
+
+        async with TestApp().run_test() as pilot:
+            await pilot.pause(0.3)
+            panel.query_one("#litellm-ollama-select", Select).value = "ollama-1"
+            await pilot.pause(0.1)
+            panel.add_pressed()
+            await pilot.pause(0.1)
+            message = str(panel.query_one("#litellm-message", Static).render())
+            assert "Pick an Ollama service" in message
+
+    asyncio.run(exercise())
+
+
+def test_ollama_service_with_no_pulled_models_disables_the_model_picker(monkeypatch):
+    monkeypatch.setattr(litellm_use_cases, "LiteLLMClient", FakeClient)
+
+    async def exercise():
+        infra = make_infra()
+        infra.bundles[0].services[0].ollama_models = []
+        panel = LiteLLMSettingsPanel(infra, None, make_service())
+
+        class TestApp(App):
+            def compose(self) -> ComposeResult:
+                yield panel
+
+        async with TestApp().run_test() as pilot:
+            await pilot.pause(0.3)
+            panel.query_one("#litellm-ollama-select", Select).value = "ollama-1"
+            await pilot.pause(0.1)
+            assert panel.query_one("#litellm-model-select", Select).disabled
+            message = str(panel.query_one("#litellm-message", Static).render())
+            assert "no pulled models" in message
 
     asyncio.run(exercise())

@@ -44,6 +44,24 @@ def list_ollama_services(infra: Any) -> List[Tuple[str, str]]:
     return options
 
 
+def list_models_for_ollama_service(infra: Any, ollama_uuid: str) -> List[Tuple[str, str]]:
+    """Models already pulled on the selected Ollama service, for a model-name picker.
+
+    Reads ``ollama_models`` directly (no network call - the standalone
+    Ollama service already tracks this locally) so the dropdown only ever
+    offers names that actually exist, instead of a free-text field an
+    operator can mistype (e.g. "minilm" instead of "all-minilm").
+    """
+    ollama = next(
+        (c for c in _iter_services(infra) if getattr(c, "uuid", None) == ollama_uuid),
+        None,
+    )
+    if ollama is None:
+        return []
+    models = getattr(ollama, "ollama_models", None) or []
+    return [(model, model) for model in dict.fromkeys(models)]
+
+
 def add_ollama_model(
     infra: Any, service: Any, *, model_name: str, ollama_uuid: str
 ) -> OperationResult:

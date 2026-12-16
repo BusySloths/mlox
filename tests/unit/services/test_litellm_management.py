@@ -40,11 +40,12 @@ def make_litellm_service():
     )
 
 
-def make_ollama_service(uuid="ollama-1", config_id="ollama-0.40.22-docker"):
+def make_ollama_service(uuid="ollama-1", config_id="ollama-0.40.22-docker", models=None):
     return SimpleNamespace(
         uuid=uuid,
         name="Ollama",
         service_config_id=config_id,
+        ollama_models=models if models is not None else ["tinyllama"],
         get_secrets=lambda: {
             "ollama_basic_auth": {
                 "username": "admin",
@@ -95,6 +96,21 @@ def test_list_ollama_services_filters_by_config_prefix():
     options = litellm.list_ollama_services(infra)
 
     assert options == [("Ollama (ollama-1)", "ollama-1")]
+
+
+def test_list_models_for_ollama_service_dedupes_and_preserves_order():
+    ollama = make_ollama_service(models=["llama3", "llama3", "mistral"])
+    bundle = SimpleNamespace(services=[ollama])
+    infra = SimpleNamespace(bundles=[bundle])
+
+    options = litellm.list_models_for_ollama_service(infra, "ollama-1")
+
+    assert options == [("llama3", "llama3"), ("mistral", "mistral")]
+
+
+def test_list_models_for_ollama_service_returns_empty_for_unknown_service():
+    infra = SimpleNamespace(bundles=[])
+    assert litellm.list_models_for_ollama_service(infra, "missing") == []
 
 
 def test_add_ollama_model_builds_authenticated_params(monkeypatch):

@@ -110,8 +110,13 @@ class LiteLLMDockerService(
         self.service_urls["Login"] = (
             f"https://{conn.host}:{self.ui_port}/fallback/login"
         )
-        self.service_urls["Service"] = f"https://{conn.host}:{self.service_port}"
-        self.service_ports["Service"] = int(self.service_port)
+        # The compose file exposes a single host port (ui_port) mapped to the
+        # container's internal port 4000, which serves both the UI and the
+        # model API - service_port is that internal container port, not a
+        # second host-reachable port. Using it here made "Service" point at
+        # an address nothing was listening on from outside the container.
+        self.service_urls["Service"] = f"https://{conn.host}:{self.ui_port}"
+        self.service_ports["Service"] = int(self.ui_port)
         self.state = "running"
 
     def teardown(self, conn):
