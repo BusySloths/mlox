@@ -1604,6 +1604,27 @@ def test_ollama_setup_check_and_secrets(conn):
     }
 
 
+def test_ollama_models_survive_a_save_and_reload_round_trip():
+    """Regression test: a TUI materialize step that joined ollama_models into
+    a CSV string (instead of keeping it a list) would construct fine here
+    (Python doesn't enforce dataclass field types) but fail on project
+    reload with dacite.exceptions.WrongTypeError - see
+    tests/unit/tui/test_service_setup_forms.py::test_ollama_setup_spec_materializes_models_as_a_list.
+    """
+    from mlox import utils
+
+    service = OllamaDockerService(
+        **BASE,
+        port="11434",
+        ollama_models=["llama3", "mistral"],
+    )
+
+    as_dict = utils.dataclass_to_dict(service)
+    restored = utils.dict_to_dataclass(as_dict)
+
+    assert restored.ollama_models == ["llama3", "mistral"]
+
+
 def test_airflow_setup_and_check(conn, monkeypatch):
     service = _set_exec(
         AirflowDockerService(

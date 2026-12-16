@@ -204,7 +204,7 @@ def ollama(infra, bundle, config=None) -> TemplateFormSpec:
         ],
         submit_label="Add Service",
         materialize=lambda values, infra: {
-            "${OLLAMA_MODELS}": _csv(values.get("ollama_models", "")),
+            "${OLLAMA_MODELS}": _csv_list(values.get("ollama_models", "")),
         },
     )
 
@@ -589,8 +589,16 @@ def _capability_names(service) -> set[str]:
     }
 
 
-def _csv(value: str) -> str:
-    return ",".join(item.strip() for item in value.split(",") if item.strip())
+def _csv_list(value: str) -> list[str]:
+    """Split a comma-separated field value into a list for a List[str] build param.
+
+    ``instantiate_build`` substitutes an exact ``${PLACEHOLDER}`` build param
+    with the materialized value as-is (no str() coercion), so this must
+    return an actual list - a joined string would silently become the
+    dataclass field's value verbatim and only fail much later, on project
+    reload, when the persisted value no longer deserializes as a list.
+    """
+    return [item.strip() for item in value.split(",") if item.strip()]
 
 
 SETUP_HANDLERS = {
