@@ -18,6 +18,19 @@ def test_postgres_setup_spec_materializes_database_name() -> None:
     assert params == {"${POSTGRES_DB}": "analytics"}
 
 
+def test_ollama_setup_spec_materializes_models_as_a_list() -> None:
+    """instantiate_build substitutes an exact ${PLACEHOLDER} verbatim, so a
+    joined CSV string here would silently become the dataclass field's
+    value and only fail later, on project reload, deserializing as List[str]
+    (dacite.exceptions.WrongTypeError).
+    """
+    spec = service_setup.ollama(None, None, SimpleNamespace(name="Ollama"))
+
+    params = spec.params({"ollama_models": "llama3.2:1b, mistral"}, None)
+
+    assert params["${OLLAMA_MODELS}"] == ["llama3.2:1b", "mistral"]
+
+
 def test_github_setup_spec_materializes_public_and_private_links() -> None:
     spec = service_setup.github_repo(None, None, SimpleNamespace(name="GitHub"))
 
@@ -260,7 +273,7 @@ def test_all_builtin_service_configs_have_tui_setup_handlers() -> None:
         "kafka-4.1.0-docker",
         "kubeapps-newest-k3s",
         "kubeflow-1.10.1-k3s",
-        "litellm-ollama-1.77.7-docker",
+        "litellm-1.113.5-docker",
         "milvus-2.5-docker",
         "minio-release-2025-07-23-docker",
         "mlflow-3.8.1-docker",
@@ -269,7 +282,7 @@ def test_all_builtin_service_configs_have_tui_setup_handlers() -> None:
         "mlflow-gateway-3.8.1-k3s-managed-tls",
         "mlflow-mlserver-3.8.1-docker",
         "mlflow-mlserver-3.8.1-k3s",
-        "ollama-0.23.3-docker",
+        "ollama-0.40.22-docker",
         "openbao-docker",
         "otel-0.146.1-docker",
         "postgres-16-bullseye-docker",

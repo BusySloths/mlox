@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Optional
 
+from textual import on
 from textual.app import ComposeResult
 from textual.reactive import reactive
-from textual.widgets import DataTable, Static
-from textual.containers import Container
+from textual.widgets import Button, DataTable, Static
+from textual.containers import Container, Horizontal
 
 from .model import SelectionInfo
 
@@ -17,8 +18,14 @@ class HistoryPanel(Container):
 
     selection: reactive[Optional[SelectionInfo]] = reactive(None)
 
+    def __init__(self, *children, **kwargs) -> None:
+        super().__init__(*children, **kwargs)
+        self._entries: list[dict[str, str]] = []
+
     def compose(self) -> ComposeResult:
-        yield Static("EXECUTION HISTORY", classes="activity-heading")
+        with Horizontal(id="history-controls"):
+            yield Static("EXECUTION HISTORY", classes="activity-heading")
+            yield Button("Copy history", id="history-copy")
         table = DataTable(id="history-table")
         table.add_columns("Timestamp", "Action", "Status", "Details")
         yield table
@@ -39,6 +46,7 @@ class HistoryPanel(Container):
 
     def watch_selection(self, selection: Optional[SelectionInfo]) -> None:
         self.table.clear(columns=False)
+        self._entries = []
         if not selection or selection.type in {"root", "empty"}:
             self.status.update(
                 "Select a server or service to view the latest history entries."
@@ -60,6 +68,7 @@ class HistoryPanel(Container):
             self.status.update("No history available yet.")
             return
 
+        self._entries = entries
         for entry in entries:
             timestamp = entry["timestamp"]
             action = entry["action"]
@@ -68,6 +77,18 @@ class HistoryPanel(Container):
             self.table.add_row(timestamp, action, status, details)
 
         self.status.update(f"Showing {len(entries)} most recent entries for {label}.")
+
+    @on(Button.Pressed, "#history-copy")
+    def handle_copy(self, _: Button.Pressed) -> None:  # pragma: no cover - UI callback
+        if not self._entries:
+            self.status.update("No history to copy yet.")
+            return
+        text = "\n".join(
+            f"{entry['timestamp']}\t{entry['action']}\t{entry['status']}\t{entry['details']}"
+            for entry in self._entries
+        )
+        self.app.copy_to_clipboard(text)
+        self.status.update("History copied to clipboard.")
 
     def _prepare_entries(
         self, history: Iterable[dict[str, Any]]

@@ -1,6 +1,6 @@
-id: litellm-ollama-1.77.7-docker
-name: LiteLLM + Ollama
-version: 1.77.7 (stable)
+id: litellm-1.113.5-docker
+name: LiteLLM
+version: 1.113.5
 maintainer: BerriAI
 description_short: LiteLLM is an open-source library that simplifies the integration
   of large language models (LLMs) into applications.
@@ -8,8 +8,9 @@ description: "LiteLLM is an open-source library that simplifies the integration 
   \ large language models (LLMs) into \napplications. It provides a unified API for\
   \ interacting with various LLM providers, making it easier to \nswitch between models\
   \ and manage API keys. In MLOX, LiteLLM is used to provide a flexible and scalable\
-  \ \nsolution for integrating LLMs into your machine learning workflows. This stack\
-  \ also includes Ollama, a \nlightweight, local LLM serving solution.\n"
+  \ \nsolution for integrating LLMs into your machine learning workflows. No models\
+  \ are bundled or pre-selected at creation - add Ollama-served or other models afterwards\
+  \ through LiteLLM's own Admin UI/API, or via mlox's LiteLLM settings tab.\n"
 links:
   project: https://litellm.vercel.app/
   news: https://litellm.vercel.app/
@@ -18,7 +19,7 @@ links:
   changelog: https://litellm.vercel.app/
 requirements:
   cpus: 2.0
-  ram_gb: 4.0
+  ram_gb: 6.0
   disk_gb: 10.0
 groups:
   llm: null
@@ -38,10 +39,9 @@ ports:
 build:
   class_name: mlox.services.litellm.docker.LiteLLMDockerService
   params:
-    name: litellm-ollama-1.77.7
-    template: litellm/docker-compose-litellm-ollama-1.77.7.yaml
-    target_path: ${MLOX_USER_HOME}/litellm-1.77.7
-    ollama_script: litellm/entrypoint.sh
+    name: litellm-1.113.5
+    template: litellm/docker-compose-litellm-1.113.5.yaml
+    target_path: ${MLOX_USER_HOME}/litellm-1.113.5
     litellm_config: litellm/litellm-config.yaml
     ui_user: ${MLOX_AUTO_USER}
     ui_pw: ${MLOX_AUTO_PW}
@@ -49,5 +49,3 @@ build:
     service_port: '4000'
     slack_webhook: ''
     api_key: ${MLOX_AUTO_API_KEY}
-    ollama_models: ${OLLAMA_MODELS}
-    openai_key: ${OPENAI_KEY}

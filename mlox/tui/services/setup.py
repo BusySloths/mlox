@@ -191,31 +191,6 @@ def feast(infra, bundle, config=None) -> TemplateFormSpec:
     )
 
 
-def litellm(infra, bundle, config=None) -> TemplateFormSpec:
-    return TemplateFormSpec(
-        title="Add LiteLLM + Ollama",
-        fields=[
-            TemplateFieldSpec(
-                "openai_key",
-                "OpenAI key",
-                kind="password",
-                required=False,
-            ),
-            TemplateFieldSpec(
-                "ollama_models",
-                "Ollama models",
-                default="llama3.2:1b",
-                help="Comma-separated model names.",
-            ),
-        ],
-        submit_label="Add Service",
-        materialize=lambda values, infra: {
-            "${OPENAI_KEY}": values.get("openai_key", ""),
-            "${OLLAMA_MODELS}": _csv(values.get("ollama_models", "")),
-        },
-    )
-
-
 def ollama(infra, bundle, config=None) -> TemplateFormSpec:
     return TemplateFormSpec(
         title="Add Ollama",
@@ -229,7 +204,7 @@ def ollama(infra, bundle, config=None) -> TemplateFormSpec:
         ],
         submit_label="Add Service",
         materialize=lambda values, infra: {
-            "${OLLAMA_MODELS}": _csv(values.get("ollama_models", "")),
+            "${OLLAMA_MODELS}": _csv_list(values.get("ollama_models", "")),
         },
     )
 
@@ -614,8 +589,16 @@ def _capability_names(service) -> set[str]:
     }
 
 
-def _csv(value: str) -> str:
-    return ",".join(item.strip() for item in value.split(",") if item.strip())
+def _csv_list(value: str) -> list[str]:
+    """Split a comma-separated field value into a list for a List[str] build param.
+
+    ``instantiate_build`` substitutes an exact ``${PLACEHOLDER}`` build param
+    with the materialized value as-is (no str() coercion), so this must
+    return an actual list - a joined string would silently become the
+    dataclass field's value verbatim and only fail much later, on project
+    reload, when the persisted value no longer deserializes as a list.
+    """
+    return [item.strip() for item in value.split(",") if item.strip()]
 
 
 SETUP_HANDLERS = {
@@ -644,7 +627,7 @@ SETUP_HANDLERS = {
     "kafka-4.1.0-docker": no_params,
     "kubeapps-newest-k3s": no_params,
     "kubeflow-1.10.1-k3s": no_params,
-    "litellm-ollama-1.77.7-docker": litellm,
+    "litellm-1.113.5-docker": no_params,
     "milvus-2.5-docker": no_params,
     "minio-release-2025-07-23-docker": no_params,
     "mlflow-3.8.1-docker": no_params,
@@ -653,7 +636,7 @@ SETUP_HANDLERS = {
     "mlflow-gateway-3.8.1-k3s-managed-tls": mlflow_gateway_managed_tls,
     "mlflow-mlserver-3.8.1-docker": mlflow_mlserver,
     "mlflow-mlserver-3.8.1-k3s": mlflow_mlserver,
-    "ollama-0.23.3-docker": ollama,
+    "ollama-0.40.22-docker": ollama,
     "openbao-docker": no_params,
     "otel-0.146.1-docker": otel,
     "postgres-16-bullseye-docker": postgres,

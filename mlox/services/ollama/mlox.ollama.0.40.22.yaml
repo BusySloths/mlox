@@ -1,6 +1,6 @@
-id: ollama-0.23.3-docker
+id: ollama-0.40.22-docker
 name: Ollama
-version: 0.23.3
+version: 0.40.22
 maintainer: Ollama
 description_short: Standalone Ollama service with HTTPS and BasicAuth via Traefik.
 description: Runs Ollama as an independently managed MLOX service. The native Ollama
@@ -34,9 +34,9 @@ ports:
 build:
   class_name: mlox.services.ollama.docker.OllamaDockerService
   params:
-    name: ollama-0.23.3
-    template: ollama/docker-compose-ollama-0.23.3.yaml
-    target_path: ${MLOX_USER_HOME}/ollama-0.23.3
+    name: ollama-0.40.22
+    template: ollama/docker-compose-ollama-0.40.22.yaml
+    target_path: ${MLOX_USER_HOME}/ollama-0.40.22
     ollama_script: ollama/entrypoint.sh
     port: ${MLOX_AUTO_PORT_REST}
     user: ${MLOX_AUTO_USER}

@@ -27,6 +27,7 @@ class LogPanel(Container):
     def __init__(self, *children, **kwargs) -> None:
         super().__init__(*children, **kwargs)
         self._request_generation = 0
+        self._current_logs = ""
 
     def compose(self) -> ComposeResult:
         yield Static("LOGS", id="log-heading", classes="activity-heading")
@@ -37,6 +38,7 @@ class LogPanel(Container):
                 tooltip="Number of lines to fetch",
             )
             yield Button("Fetch logs", id="log-fetch", variant="success")
+            yield Button("Copy logs", id="log-copy")
         yield LogWidget(id="log-output", highlight=True)
         yield Static("", id="log-status")
 
@@ -76,11 +78,13 @@ class LogPanel(Container):
                 self.label_input.set_options(options)
                 self.label_input.value = labels[0]
                 if not self._show_cached_logs(selection, labels[0]):
+                    self._current_logs = ""
                     self.log_output.clear()
                     self.status.update("Ready to fetch logs for the selected source.")
             else:
                 self.label_input.set_options([])
                 self.label_input.clear()
+                self._current_logs = ""
                 self.log_output.clear()
                 self.status.update("No log sources available for this selection.")
         else:
@@ -89,6 +93,7 @@ class LogPanel(Container):
             self.status.update(
                 "Select a server or service that supports logs."
             )
+            self._current_logs = ""
             self.log_output.clear()
 
     @on(Select.Changed, "#log-label")
@@ -100,6 +105,7 @@ class LogPanel(Container):
         label = event.value if isinstance(event.value, str) else ""
         if label and supports_logs(log_target_for_selection(self.selection)):
             if not self._show_cached_logs(self.selection, label):
+                self._current_logs = ""
                 self.log_output.clear()
                 self.status.update("Ready to fetch logs for the selected source.")
 
@@ -161,10 +167,19 @@ class LogPanel(Container):
         if error:
             self.status.update(error)
             return
+        self._current_logs = logs
         self.log_output.clear()
         for line in logs.splitlines():
             self.log_output.write_line(line)
         self.status.update("Logs updated." if logs else "No log lines returned.")
+
+    @on(Button.Pressed, "#log-copy")
+    def handle_copy(self, _: Button.Pressed) -> None:  # pragma: no cover - UI callback
+        if not self._current_logs:
+            self.status.update("No logs to copy yet.")
+            return
+        self.app.copy_to_clipboard(self._current_logs)
+        self.status.update("Logs copied to clipboard.")
 
     def _show_cached_logs(self, selection: SelectionInfo, label: str) -> bool:
         if not selection or selection.type != "service":
@@ -195,6 +210,7 @@ class LogPanel(Container):
             else:
                 continue
             logs = str(entry.get("output", ""))
+            self._current_logs = logs
             self.log_output.clear()
             for line in logs.splitlines() or [""]:
                 self.log_output.write_line(line)

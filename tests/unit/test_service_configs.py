@@ -335,7 +335,7 @@ def test_builtin_web_ui_service_configs_advertise_app_capability():
         "k8s-dashboard-newest-k3s",
         "kubeapps-newest-k3s",
         "kubeflow-1.10.1-k3s",
-        "litellm-ollama-1.77.7-docker",
+        "litellm-1.113.5-docker",
         "minio-release-2025-07-23-docker",
         "mlflow-3.8.1-docker",
         "openbao-docker",

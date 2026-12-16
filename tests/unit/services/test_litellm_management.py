@@ -1,0 +1,157 @@
+from types import SimpleNamespace
+
+from mlox.application.use_cases import litellm
+from mlox.services.litellm.client import build_ollama_litellm_params
+
+
+class FakeClient:
+    def __init__(self, address, api_key, **kwargs):
+        self.address = address
+        self.api_key = api_key
+        self.added: list[tuple[str, dict]] = []
+        self.deleted: list[str] = []
+
+    def list_models(self):
+        return [
+            {
+                "model_name": "tinyllama",
+                "litellm_params": {
+                    "model": "ollama/tinyllama",
+                    "api_base": "https://10.0.0.5:11434",
+                },
+                "model_info": {"id": "model-1"},
+            }
+        ]
+
+    def add_model(self, model_name, litellm_params):
+        self.added.append((model_name, litellm_params))
+        return {"model_id": "model-2"}
+
+    def delete_model(self, model_id):
+        self.deleted.append(model_id)
+        return {}
+
+
+def make_litellm_service():
+    return SimpleNamespace(
+        service_urls={"Service": "https://litellm.example:4000"},
+        service_url="",
+        api_key="master-key",
+    )
+
+
+def make_ollama_service(uuid="ollama-1", config_id="ollama-0.40.22-docker", models=None):
+    return SimpleNamespace(
+        uuid=uuid,
+        name="Ollama",
+        service_config_id=config_id,
+        ollama_models=models if models is not None else ["tinyllama"],
+        get_secrets=lambda: {
+            "ollama_basic_auth": {
+                "username": "admin",
+                "password": "s3cr3t",
+                "service_url": "https://10.0.0.5:11434",
+            }
+        },
+    )
+
+
+def test_build_ollama_litellm_params_includes_basic_auth_and_ssl_verify():
+    params = build_ollama_litellm_params("10.0.0.5", "11434", "admin", "s3cr3t")
+    assert params["api_base"] == "https://10.0.0.5:11434"
+    assert params["ssl_verify"] is False
+    assert params["extra_headers"]["Authorization"].startswith("Basic ")
+
+
+def test_build_ollama_litellm_params_without_credentials_omits_auth_header():
+    params = build_ollama_litellm_params("10.0.0.5", "")
+    assert params["api_base"] == "https://10.0.0.5"
+    assert "extra_headers" not in params
+
+
+def test_list_models_returns_models_from_client(monkeypatch):
+    monkeypatch.setattr(litellm, "LiteLLMClient", FakeClient)
+    result = litellm.list_models(make_litellm_service())
+    assert result.success
+    assert result.data["models"][0]["model_name"] == "tinyllama"
+
+
+def test_list_models_reports_client_failure(monkeypatch):
+    class BrokenClient(FakeClient):
+        def list_models(self):
+            raise RuntimeError("unreachable")
+
+    monkeypatch.setattr(litellm, "LiteLLMClient", BrokenClient)
+    result = litellm.list_models(make_litellm_service())
+    assert not result.success
+    assert "unreachable" in result.message
+
+
+def test_list_ollama_services_filters_by_config_prefix():
+    ollama = make_ollama_service()
+    other = SimpleNamespace(uuid="pg-1", name="Postgres", service_config_id="postgres-16-bullseye-docker")
+    bundle = SimpleNamespace(services=[ollama, other])
+    infra = SimpleNamespace(bundles=[bundle])
+
+    options = litellm.list_ollama_services(infra)
+
+    assert options == [("Ollama (ollama-1)", "ollama-1")]
+
+
+def test_list_models_for_ollama_service_dedupes_and_preserves_order():
+    ollama = make_ollama_service(models=["llama3", "llama3", "mistral"])
+    bundle = SimpleNamespace(services=[ollama])
+    infra = SimpleNamespace(bundles=[bundle])
+
+    options = litellm.list_models_for_ollama_service(infra, "ollama-1")
+
+    assert options == [("llama3", "llama3"), ("mistral", "mistral")]
+
+
+def test_list_models_for_ollama_service_returns_empty_for_unknown_service():
+    infra = SimpleNamespace(bundles=[])
+    assert litellm.list_models_for_ollama_service(infra, "missing") == []
+
+
+def test_add_ollama_model_builds_authenticated_params(monkeypatch):
+    monkeypatch.setattr(litellm, "LiteLLMClient", FakeClient)
+    ollama = make_ollama_service()
+    bundle = SimpleNamespace(services=[ollama])
+    infra = SimpleNamespace(bundles=[bundle])
+    service = make_litellm_service()
+
+    result = litellm.add_ollama_model(
+        infra, service, model_name="tinyllama", ollama_uuid="ollama-1"
+    )
+
+    assert result.success
+    assert "tinyllama" in result.message
+
+
+def test_add_ollama_model_rejects_unknown_ollama_service():
+    infra = SimpleNamespace(bundles=[])
+    result = litellm.add_ollama_model(
+        infra, make_litellm_service(), model_name="tinyllama", ollama_uuid="missing"
+    )
+    assert not result.success
+
+
+def test_add_ollama_model_rejects_blank_model_name():
+    ollama = make_ollama_service()
+    bundle = SimpleNamespace(services=[ollama])
+    infra = SimpleNamespace(bundles=[bundle])
+    result = litellm.add_ollama_model(
+        infra, make_litellm_service(), model_name="  ", ollama_uuid="ollama-1"
+    )
+    assert not result.success
+
+
+def test_remove_model_calls_client_delete(monkeypatch):
+    monkeypatch.setattr(litellm, "LiteLLMClient", FakeClient)
+    result = litellm.remove_model(make_litellm_service(), "model-1")
+    assert result.success
+
+
+def test_remove_model_requires_an_id():
+    result = litellm.remove_model(make_litellm_service(), "")
+    assert not result.success

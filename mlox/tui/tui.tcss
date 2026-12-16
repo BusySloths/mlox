@@ -1940,6 +1940,23 @@ FirewallDraftDialog, PersistFirewallDialog {
 #minio-buckets { width: 1fr; }
 #minio-objects { width: 2fr; }
 
+.litellm-title { text-style: bold; height: 2; }
+#litellm-models { height: 14; margin-bottom: 1; }
+.litellm-actions { height: 3; margin-bottom: 1; }
+.litellm-actions Button { width: auto; margin-right: 1; }
+.litellm-add {
+  height: auto;
+  margin-bottom: 1;
+  padding: 1;
+  border: round #477a70;
+}
+.litellm-subtitle { height: auto; margin-bottom: 1; color: #a6c9bd; }
+#litellm-ollama-select { width: 1fr; margin-bottom: 1; }
+.litellm-add-row { height: 3; }
+#litellm-model-select { width: 1fr; margin-right: 1; }
+.litellm-add-row Button { width: auto; }
+#litellm-message { height: auto; color: #b5cec4; }
+
 .openbao-section-title {
   height: 1;
   margin: 1 0 0 0;
@@ -3193,7 +3210,8 @@ TemplateSetupDialog {
 }
 
 #log-tail,
-#log-fetch {
+#log-fetch,
+#log-copy {
   margin-left: 1;
 }
 
@@ -3216,12 +3234,38 @@ TemplateSetupDialog {
   color: #ffffff;
 }
 
+#log-copy {
+  width: 13;
+  min-width: 0;
+  height: 3;
+  padding: 0;
+}
+
 #log-output {
   height: 1fr;
   min-height: 3;
   border: round #477a70;
   background: #031410ff;
   padding: 0 1;
+}
+
+#history-controls {
+  layout: horizontal;
+  align-horizontal: left;
+  align-vertical: middle;
+  height: 3;
+}
+
+#history-controls .activity-heading {
+  width: 1fr;
+  content-align: left middle;
+}
+
+#history-copy {
+  width: 15;
+  min-width: 0;
+  height: 3;
+  padding: 0;
 }
 
 #history-table {

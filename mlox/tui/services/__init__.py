@@ -39,6 +39,10 @@ _TUI_SERVICE_BINDINGS: dict[str, dict[str, tuple[str, ...]]] = {
         ),
         "function_names": ("settings",),
     },
+    "mlox.tui.services.litellm": {
+        "config_ids": ("litellm-1.113.5-docker",),
+        "function_names": ("settings",),
+    },
 }
 
 
