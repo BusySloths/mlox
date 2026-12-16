@@ -51,6 +51,10 @@ services:
       - "${MY_LITELLM_PORT:-}:4000" # Map the container port to the host, change the host port if necessary
     environment:
       - DATABASE_URL=postgresql://test:test@postgres:5432/test
+      # Required for /model/new and /model/delete (the mlox LiteLLM settings
+      # tab's model-management API) to persist models to the DB at all;
+      # without it those endpoints 500 with "Set STORE_MODEL_IN_DB='True'".
+      - STORE_MODEL_IN_DB=True
       - LITELLM_MASTER_KEY=${MY_LITELLM_MASTER_KEY:-}
       - SLACK_WEBHOOK_URL=${MY_LITELLM_SLACK_WEBHOOK:-}
       # - SERVER_ROOT_PATH="/api/v1"
