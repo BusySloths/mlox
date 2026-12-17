@@ -169,7 +169,7 @@ def test_gateway_registry_contract_and_live_models(monkeypatch):
     assert isinstance(service, AbstractModelRegistryService)
     assert ServiceCapability.MODEL_REGISTRY in service.capabilities
     assert ServiceCapability.MODEL_SERVER in service.capabilities
-    assert service.get_registry() is None
+    assert service.get_registry() is service
     expected = [{
         "name": "tinyllama", "version": "-", "type": "LiteLLM",
         "status": "running", "model_uri": "ollama/tinyllama",
@@ -211,3 +211,37 @@ def test_gateway_is_discoverable_as_registry_and_server():
     service.name = "Gateway"
     infra = SimpleNamespace(bundles=[SimpleNamespace(services=[service])])
     assert _model_registry_options(infra) == [("Gateway (gateway-)", "gateway-1")]
+
+
+def test_gateway_endpoint_nests_under_its_own_registry(monkeypatch):
+    from mlox.application.use_cases.models import describe_model_operations
+    from mlox.services.litellm.docker import LiteLLMDockerService
+    from mlox.tui.screens.dashboard.models_panel import ModelsPanel
+
+    service = object.__new__(LiteLLMDockerService)
+    service.uuid = "gateway-1"
+    service.name = "Gateway"
+    service.state = "running"
+    service.service_urls = {"Service": "https://gateway.example"}
+    monkeypatch.setattr(service, "_client", lambda: FakeClient("", ""))
+    infra = SimpleNamespace(bundles=[SimpleNamespace(services=[service])])
+
+    result = describe_model_operations(infra)
+
+    assert result.success
+    assert [row["id"] for row in result.data["registries"]] == [service.uuid]
+    endpoints = result.data["endpoints"]
+    assert len(endpoints) == 1
+    assert endpoints[0]["registry_id"] == service.uuid
+    assert result.data["models_by_endpoint"][service.uuid][0]["name"] == "tinyllama"
+
+    # Exercise the panel's selection filter with the application result.
+    populated = []
+    selected = []
+    panel = SimpleNamespace(
+        _endpoints=endpoints, _endpoint_ids=[service.uuid],
+        _populate_endpoints=populated.extend, _select_endpoint=selected.append,
+    )
+    ModelsPanel._select_registry(panel, service.uuid)
+    assert populated == endpoints
+    assert selected == [service.uuid]

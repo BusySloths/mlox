@@ -18,7 +18,7 @@ import logging
 import json
 
 from dataclasses import dataclass, field
-from typing import Dict, Any, List
+from typing import Dict, Any, List, cast
 
 import yaml
 
@@ -171,8 +171,9 @@ class LiteLLMDockerService(
     def is_model(self, name: str) -> bool:
         return any(entry.get("name") == name for entry in self.list_supported_models())
 
-    def get_registry(self):
-        return None
+    def get_registry(self) -> AbstractModelRegistryService:
+        """The gateway owns the registry of routes served by this endpoint."""
+        return cast(AbstractModelRegistryService, self)
 
     def list_supported_models(self) -> List[Dict[str, Any]]:
         return self.list_models()
