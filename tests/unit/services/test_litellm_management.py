@@ -155,3 +155,59 @@ def test_remove_model_calls_client_delete(monkeypatch):
 def test_remove_model_requires_an_id():
     result = litellm.remove_model(make_litellm_service(), "")
     assert not result.success
+
+
+def test_gateway_registry_contract_and_live_models(monkeypatch):
+    from mlox.contracts.services import AbstractModelRegistryService, ServiceCapability
+    from mlox.services.litellm.docker import LiteLLMDockerService
+
+    service = object.__new__(LiteLLMDockerService)
+    service.state = "running"
+    client = FakeClient("", "")
+    monkeypatch.setattr(service, "_client", lambda: client)
+
+    assert isinstance(service, AbstractModelRegistryService)
+    assert ServiceCapability.MODEL_REGISTRY in service.capabilities
+    assert ServiceCapability.MODEL_SERVER in service.capabilities
+    assert service.get_registry() is None
+    expected = [{
+        "name": "tinyllama", "version": "-", "type": "LiteLLM",
+        "status": "running", "model_uri": "ollama/tinyllama",
+    }]
+    assert service.list_models() == expected
+    assert service.list_supported_models() == expected
+    assert service.list_models(filter="llama") == expected
+    assert service.list_models(filter="missing") == []
+    assert service.list_models(filter="") == expected
+    assert service.is_model("tinyllama")
+    monkeypatch.setattr(client, "list_models", lambda: [])
+    assert service.list_models() == []
+    assert not service.is_model("tinyllama")
+
+
+def test_gateway_registry_handles_unreachable_gateway(monkeypatch):
+    from mlox.services.litellm.docker import LiteLLMDockerService
+
+    service = object.__new__(LiteLLMDockerService)
+
+    def unavailable():
+        raise RuntimeError("unreachable")
+
+    monkeypatch.setattr(service, "_client", unavailable)
+    assert service.list_models() == []
+    assert service.list_supported_models() == []
+
+
+def test_gateway_is_discoverable_as_registry_and_server():
+    from mlox.config import load_all_service_configs
+    from mlox.services.litellm.docker import LiteLLMDockerService
+    from mlox.tui.services.setup import _model_registry_options
+
+    config = next(c for c in load_all_service_configs(include_plugins=False)
+                  if c.id == "litellm-1.113.5-docker")
+    assert {"model_registry", "model_server"} <= config.service_capabilities()
+    service = object.__new__(LiteLLMDockerService)
+    service.uuid = "gateway-1"
+    service.name = "Gateway"
+    infra = SimpleNamespace(bundles=[SimpleNamespace(services=[service])])
+    assert _model_registry_options(infra) == [("Gateway (gateway-)", "gateway-1")]

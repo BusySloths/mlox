@@ -32,6 +32,7 @@ capabilities:
   - app
   - llm
   - model_server
+  - model_registry
   backend:
   - docker
 ports:
