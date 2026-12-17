@@ -206,6 +206,7 @@ def test_gateway_is_discoverable_as_registry_and_server():
     config = next(c for c in load_all_service_configs(include_plugins=False)
                   if c.id == "litellm-1.113.5-docker")
     assert {"model_registry", "model_server"} <= config.service_capabilities()
+    assert {"model-registry", "model-server"} <= config.groups.keys()
     service = object.__new__(LiteLLMDockerService)
     service.uuid = "gateway-1"
     service.name = "Gateway"
@@ -215,16 +216,24 @@ def test_gateway_is_discoverable_as_registry_and_server():
 
 def test_gateway_endpoint_nests_under_its_own_registry(monkeypatch):
     from mlox.application.use_cases.models import describe_model_operations
-    from mlox.services.litellm.docker import LiteLLMDockerService
+    from mlox.config import load_all_service_configs
+    from mlox.infra import Infrastructure
     from mlox.tui.screens.dashboard.models_panel import ModelsPanel
 
-    service = object.__new__(LiteLLMDockerService)
+    configs = {config.id: config for config in load_all_service_configs(include_plugins=False)}
+    service = configs["litellm-1.113.5-docker"].instantiate_service({})
+    assert service is not None
     service.uuid = "gateway-1"
     service.name = "Gateway"
     service.state = "running"
     service.service_urls = {"Service": "https://gateway.example"}
+    service.service_config_id = "litellm-1.113.5-docker"
     monkeypatch.setattr(service, "_client", lambda: FakeClient("", ""))
-    infra = SimpleNamespace(bundles=[SimpleNamespace(services=[service])])
+    infra = Infrastructure()
+    infra.configs = configs
+    infra.bundles = [SimpleNamespace(services=[service])]
+    assert infra.filter_by_group("model-registry") == [service]
+    assert infra.filter_by_group("model-server") == [service]
 
     result = describe_model_operations(infra)
 
