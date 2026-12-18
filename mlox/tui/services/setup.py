@@ -610,6 +610,7 @@ SETUP_HANDLERS = {
     "catalog-app-roundcube-1.6.11-docker": catalog_app,
     "forgejo-17.0.2-docker": catalog_app,
     "hedgedoc-1.12.3-docker": catalog_app,
+    "jitsi-stable-10741-docker": catalog_app,
     "airflow-2.9.2-docker": no_params,
     "airflow-3.1.3-docker": no_params,
     "dev-terminal-0.1-beta": no_params,
