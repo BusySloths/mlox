@@ -103,8 +103,10 @@ def test_external_proxy_origin_is_used_for_signaling_only():
     assert dynamic["http"]["routers"]["app"]["rule"] == "Host(`192.0.2.1`)"
 
 
-@pytest.mark.parametrize("url", ["http://meet.example.org", "https://user:pass@meet.example.org",
-                              "https://meet.example.org/path", "https://meet.example.org:70000"])
+@pytest.mark.parametrize("url", [
+    "http://meet.example.org", "https://user:pass@meet.example.org",
+    "https://meet.example.org/path", "https://meet.example.org:70000",
+])
 def test_invalid_public_origin(url):
     with pytest.raises(ValueError):
         make_service(**{"${JITSI_PUBLIC_URL}": url})
