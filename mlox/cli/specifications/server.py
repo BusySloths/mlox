@@ -22,6 +22,8 @@ SERVER_COMMANDS = (
         help="List all available server templates without opening a project.",
         renderer=config_table_renderer("Server Templates"),
         scope="class",
+        parameters=(CliParameter("substrings", "Match every substring against template IDs",
+                                 kind="argument", annotation=list[str], default=None),),
     ),
     WorkspaceCommand(
         name="update-check", method="check_server_updates",
@@ -91,7 +93,7 @@ SERVER_COMMANDS = (
         parameters=(
             CliParameter(
                 "server_template",
-                "Server catalog ID, template path, or legacy Ubuntu suffix",
+                "Server catalog ID, quoted substrings, template path, or legacy Ubuntu suffix",
                 target="template_path",
             ),
             CliParameter("ip", "IP or hostname of the server"),
@@ -159,5 +161,7 @@ SERVER_CONFIG_COMMANDS = (
         help="List available server configuration templates.",
         renderer=config_table_renderer("Server Configs"),
         scope="class",
+        parameters=(CliParameter("substrings", "Match every substring against template IDs",
+                                 kind="argument", annotation=list[str], default=None),),
     ),
 )

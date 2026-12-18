@@ -21,6 +21,8 @@ SERVICE_COMMANDS = (
         help="List all available service templates without opening a project.",
         renderer=config_table_renderer("Service Templates"),
         scope="class",
+        parameters=(CliParameter("substrings", "Match every substring against template IDs",
+                                 kind="argument", annotation=list[str], default=None),),
     ),
     WorkspaceCommand(name="proxy-routes", method="list_proxy_routes", help="List routes on a Docker reverse proxy.",
         parameters=(CliParameter("name", "Proxy service name"),), renderer=render_inspection),
@@ -49,7 +51,7 @@ SERVICE_COMMANDS = (
         help="Add a new service to an existing server.",
         parameters=(
             CliParameter("server_ip", "Server IP, unique IP suffix, or bundle name"),
-            CliParameter("template_id", "Service template ID"),
+            CliParameter("template_id", "Service template ID or quoted substrings"),
             CliParameter(
                 "param",
                 "Additional template parameter in the form KEY=VALUE",
@@ -97,5 +99,7 @@ SERVICE_CONFIG_COMMANDS = (
         help="List available service configuration templates.",
         renderer=config_table_renderer("Service Configs"),
         scope="class",
+        parameters=(CliParameter("substrings", "Match every substring against template IDs",
+                                 kind="argument", annotation=list[str], default=None),),
     ),
 )
