@@ -61,6 +61,11 @@ def host(tmp_path):
     executable = bin_dir / "fake"
     executable.write_text(FAKE_FIREWALL)
     executable.chmod(0o755)
+    # These serial tests exercise rule mutations, not lock contention. Stub the
+    # Linux flock utility as well so the harness runs on macOS.
+    flock = bin_dir / "flock"
+    flock.write_text("#!/bin/sh\nexit 0\n")
+    flock.chmod(0o755)
     for name in ("ipset", "iptables", "ip6tables"):
         (bin_dir / name).symlink_to(executable)
     (tmp_path / "lock").mkdir()

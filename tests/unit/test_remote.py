@@ -220,7 +220,10 @@ def test_fs_find_and_replace_multiline_literal_text(executor, mock_connection, t
         mock_connection, str(target), "__INFLUX_EXPORTER_BLOCK__", replacement
     )
     command = mock_connection.run.call_args.args[0]
-    subprocess.run(["/bin/sh", "-c", command], check=True, capture_output=True)
+    # The executor targets Ubuntu. A backup suffix lets the generated sed
+    # expression run under both GNU sed and the BSD sed on developer Macs.
+    local_command = command.replace("sed -i ", "sed -i.bak ", 1)
+    subprocess.run(["/bin/sh", "-c", local_command], check=True, capture_output=True)
     assert target.read_text(encoding="utf-8") == f"exporters:\n{replacement}\n"
 
 
