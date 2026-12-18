@@ -41,3 +41,4 @@ build:
     tls_secret_name: ${APP_TLS_SECRET_NAME}
     hostname: ${APP_HOSTNAME}
     jvb_udp: ${MLOX_AUTO_PORT_JVB_UDP}
+    public_url: ${JITSI_PUBLIC_URL}

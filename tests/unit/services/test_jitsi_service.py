@@ -83,3 +83,52 @@ def test_invalid_udp_port(port):
 def test_tui_exposes_standard_tls_form():
     from mlox.tui.services.setup import SETUP_HANDLERS, catalog_app
     assert SETUP_HANDLERS["jitsi-stable-10741-docker"] is catalog_app
+
+
+def test_reload_checks_every_component_and_normalizes_inspect_output():
+    service = make_service()
+    assert set(service.compose_service_names) == {"app", "prosody", "jicofo", "jvb", "traefik"}
+    service.exec.docker_service_state = lambda conn, name: "running\n"
+    assert service.check(None)["status"] == "running"
+    service.exec.docker_service_state = lambda conn, name: "restarting\n" if name.endswith("-jvb") else "running\n"
+    assert service.check(None)["status"] != "running"
+
+
+def test_external_proxy_origin_is_used_for_signaling_only():
+    service = make_service(**{"${JITSI_PUBLIC_URL}": "https://meet.example.org"})
+    _, config, dynamic, _ = service._configuration(SimpleNamespace(host="192.0.2.1"))
+    for name in ("app", "prosody", "jicofo", "jvb"):
+        assert config["services"][name]["environment"]["PUBLIC_URL"] == "https://meet.example.org"
+    assert config["services"]["jvb"]["environment"]["JVB_ADVERTISE_IPS"] == "192.0.2.1"
+    assert dynamic["http"]["routers"]["app"]["rule"] == "Host(`192.0.2.1`)"
+
+
+@pytest.mark.parametrize("url", ["http://meet.example.org", "https://user:pass@meet.example.org",
+                              "https://meet.example.org/path", "https://meet.example.org:70000"])
+def test_invalid_public_origin(url):
+    with pytest.raises(ValueError):
+        make_service(**{"${JITSI_PUBLIC_URL}": url})
+
+
+def test_start_does_not_claim_readiness():
+    service = make_service()
+    service.spin_up(None)
+    assert service.state == "starting"
+
+
+def test_health_after_reload_accepts_newline_terminated_container_states():
+    service = make_service()
+    service.service_urls["Web UI"] = "https://192.0.2.1:14443"
+    service.exec.docker_service_state = lambda conn, name: "running\n"
+    service.exec.execute = lambda *args, **kwargs: "200\n"
+    assert service.get_health(None)["healthy"] is True
+
+
+def test_setup_form_materializes_external_origin():
+    from mlox.tui.services.setup import catalog_app
+    config = load_service_config_by_id("jitsi-stable-10741-docker")
+    form = catalog_app(None, None, config)
+    assert any(field.name == "jitsi_public_url" for field in form.fields)
+    assert form.materialize({"jitsi_public_url": "https://meet.example.org"}, None)["${JITSI_PUBLIC_URL}"] == (
+        "https://meet.example.org"
+    )

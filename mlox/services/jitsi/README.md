@@ -24,3 +24,27 @@ delete stored data. There is no automatic backup/restore.
 
 Upstream configuration:
 https://github.com/jitsi/docker-jitsi-meet/tree/stable-10741
+
+## Separate app proxy VPS
+
+Keep the Jitsi instance in self-signed TLS mode. Set its Jitsi public URL
+(${JITSI_PUBLIC_URL}, or the optional setup field) to the browser-facing origin,
+for example https://meet.example.org (without the Jitsi VPS port). Run setup
+again and restart the stack to regenerate its signaling configuration.
+
+On the separate Traefik Gateway, route meet.example.org with Let's Encrypt to
+https://JITSI_VPS_IP:ALLOCATED_HTTPS_PORT. Enable skip backend TLS verification
+for this self-signed backend and set the backend Host override to JITSI_VPS_IP
+(or the configured APP_HOSTNAME). The public certificate belongs on the gateway;
+the internal HTTPS connection still uses the self-signed certificate. The JVB
+UDP port remains on the Jitsi VPS and must be reachable directly by participants.
+
+A certificate error while opening the domain requires checking the gateway's
+certificate issuance, DNS, and ports 80/443. A failure only when joining can
+also indicate signaling URLs pointing at the backend IP:port. The public URL
+setting keeps Jitsi's advertised HTTPS/websocket origin on the gateway domain.
+
+Container health includes all five containers after project reload. Docker
+inspect output is normalized before interpreting states. Starting Compose
+reports starting; health polling checks container states and HTTPS on the Jitsi
+VPS. This local probe does not verify the remote gateway or a complete media call.

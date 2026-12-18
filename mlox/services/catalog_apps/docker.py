@@ -167,7 +167,8 @@ class CatalogAppDockerService(AbstractService, AbstractAppService, AbstractHealt
         self.state = "un-initialized"
 
     def check(self, conn):
-        states = {name: self.exec.docker_service_state(conn, container) or "unknown" for name, container in self.compose_service_names.items()}
+        states = {name: str(self.exec.docker_service_state(conn, container) or "unknown").strip().lower()
+                  for name, container in self.compose_service_names.items()}
         if states and all(str(s).lower() == "running" for s in states.values()):
             status = "running"
         elif states and all(str(s).lower() in {"exited", "stopped", "dead"} for s in states.values()):

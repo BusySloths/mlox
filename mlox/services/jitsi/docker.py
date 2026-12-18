@@ -4,20 +4,35 @@ from __future__ import annotations
 import ipaddress
 import secrets
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
-from mlox.services.catalog_apps.docker import CatalogAppDockerService
+from mlox.services.catalog_apps.docker import CatalogAppDockerService, _option
 
 
 @dataclass
 class JitsiDockerService(CatalogAppDockerService):
     """Run Jitsi with open rooms and a directly published UDP media endpoint."""
 
+    public_url: str = ""
     jvb_udp: str | int = 10000
     jicofo_password: str = field(default="", repr=False)
     jvb_password: str = field(default="", repr=False)
 
     def __post_init__(self):
         super().__post_init__()
+        self.public_url = _option(self.public_url).rstrip("/")
+        if self.public_url:
+            parsed = urlsplit(self.public_url)
+            if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+                    or parsed.path or parsed.query or parsed.fragment):
+                raise ValueError("Jitsi public URL must be an HTTPS origin without a path or credentials.")
+            if parsed.port is not None and not 1 <= parsed.port <= 65535:
+                raise ValueError("Invalid Jitsi public URL port.")
+        self.compose_service_names = {
+            "app": f"mlox-app-{self.port}",
+            **{name: f"mlox-app-{self.port}-{name}" for name in ("prosody", "jicofo", "jvb")},
+            "traefik": f"mlox-app-proxy-{self.port}",
+        }
         self.jvb_udp = int(self.jvb_udp)
         if not 1 <= self.jvb_udp <= 65535:
             raise ValueError("JVB UDP port must be between 1 and 65535.")
@@ -34,7 +49,7 @@ class JitsiDockerService(CatalogAppDockerService):
         # Media always advertises the server address, even with a DNS web URL.
         address = str(ipaddress.ip_address(str(conn.host)))
         public_host = f"[{host}]" if ":" in host else host
-        url = f"https://{public_host}:{self.port}"
+        url = self.public_url or f"https://{public_host}:{self.port}"
         for name in ("app", "prosody", "jicofo", "jvb"):
             config["services"][name]["environment"]["PUBLIC_URL"] = url
         bridge = config["services"]["jvb"]
@@ -44,3 +59,9 @@ class JitsiDockerService(CatalogAppDockerService):
             "JVB_ADVERTISE_IPS": address,
         })
         return host, config, dynamic, files
+
+    def spin_up(self, conn):
+        super().spin_up(conn)
+        # Compose starts processes; health polling establishes readiness.
+        self.state = "starting"
+        return True
