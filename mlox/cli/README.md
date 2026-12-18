@@ -204,3 +204,19 @@ accept only system updates. Repeat `--package NAME` to select individual package
 compatibility fixes run automatically, and reboot requirements are reported.
 See [server updates](../../docs/SERVER_UPDATES.md) for supported targets,
 transaction behavior, and the distinction between updates and future upgrades.
+
+Template selectors also accept case-insensitive substrings of the catalog ID.
+All terms must match; quote multiple terms in add options:
+
+```bash
+mlox server templates ubuntu docker
+mlox service configs list postgres docker
+mlox server add --project demo --server-template "connector server" --ip connectors
+mlox service add --project demo --server-ip connectors --template-id "postgres docker"
+```
+
+Exact IDs take precedence. Server paths and legacy Ubuntu suffixes also retain
+precedence. A unique substring match selects that template; multiple matches fail
+and list all matching IDs so you can narrow the selector. No matches fail as
+not found. Listing commands accept zero or more terms and list everything when
+no terms are supplied. Matching uses IDs only, never template paths.

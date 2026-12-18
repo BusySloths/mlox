@@ -20,6 +20,7 @@ from mlox.application.payloads import (
     ServerSummary,
     ServiceLogsData,
 )
+from mlox.config import AmbiguousTemplateError, filter_config_substrings
 from mlox.application.result import OperationResult
 from mlox.config import load_all_server_configs
 from mlox.infra import Bundle
@@ -140,7 +141,10 @@ def add_server(
     root_password: str,
     extra_params: Optional[Dict[str, str]] = None,
 ) -> OperationResult[BundleData]:
-    config = load_server_config(template_path)
+    try:
+        config = load_server_config(template_path)
+    except AmbiguousTemplateError as exc:
+        return OperationResult(False, 3, str(exc))
     if config is None:
         return OperationResult(False, 3, "Server template not found.")
     params = {
@@ -325,9 +329,9 @@ def save_server_key(
     return OperationResult(True, 0, f"Saved key for {ip} to {output_path}.")
 
 
-def list_server_configs(list_configs) -> OperationResult[ListConfigsData]:
+def list_server_configs(list_configs, substrings=None) -> OperationResult[ListConfigsData]:
     payload: list[ConfigSummary] = [
-        {"id": cfg.id, "path": cfg.path} for cfg in list_configs()
+        {"id": cfg.id, "path": cfg.path} for cfg in filter_config_substrings(list_configs(), substrings)
     ]
     message = "No server configs found." if not payload else "Server configs retrieved."
     return OperationResult(True, 0, message, {"configs": payload})

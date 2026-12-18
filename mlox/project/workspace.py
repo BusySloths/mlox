@@ -28,6 +28,7 @@ from mlox.config import (
     load_all_service_configs,
     load_config,
     load_service_config_by_id,
+    resolve_config_substrings,
 )
 from mlox.infra import Infrastructure
 from mlox.project.entries import Entry
@@ -619,9 +620,10 @@ class ProjectWorkspace:
 
     @staticmethod
     def _resolve_server_template(template: str) -> ServiceConfig | None:
-        """Resolve an exact server catalog ID, file, or legacy Ubuntu suffix."""
+        """Resolve a server ID, file, legacy Ubuntu suffix, or unique substrings."""
 
-        for config in load_all_server_configs():
+        configs = load_all_server_configs()
+        for config in configs:
             if config.id == template:
                 return config
 
@@ -635,7 +637,7 @@ class ProjectWorkspace:
         for candidate in candidates:
             if candidate.is_file():
                 return load_config(str(candidate.parent), "", candidate.name)
-        return None
+        return resolve_config_substrings(configs, template)
 
     def project_created(self) -> OperationResult[dict[str, "ProjectWorkspace"]]:
         """Return the standard successful result for a newly created workspace."""
@@ -1119,13 +1121,13 @@ class ProjectWorkspace:
         )
 
     @staticmethod
-    def list_server_configs() -> OperationResult[ListConfigsData]:
+    def list_server_configs(substrings: list[str] | None = None) -> OperationResult[ListConfigsData]:
         """List available server configuration templates."""
 
-        return servers.list_server_configs(load_all_server_configs)
+        return servers.list_server_configs(load_all_server_configs, substrings)
 
     @staticmethod
-    def list_service_configs() -> OperationResult[ListConfigsData]:
+    def list_service_configs(substrings: list[str] | None = None) -> OperationResult[ListConfigsData]:
         """List available service configuration templates."""
 
-        return services.list_service_configs(load_all_service_configs)
+        return services.list_service_configs(load_all_service_configs, substrings)

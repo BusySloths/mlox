@@ -48,8 +48,8 @@ SUPPORTED_WORKSPACE_METHOD_SIGNATURES = {
         "(self, *, registry_name, model_name, model_version, server_ip, "
         "template_id='mlflow-mlserver-3.8.1-docker')"
     ),
-    "list_server_configs": "()",
-    "list_service_configs": "()",
+    "list_server_configs": "(substrings=None)",
+    "list_service_configs": "(substrings=None)",
 }
 
 

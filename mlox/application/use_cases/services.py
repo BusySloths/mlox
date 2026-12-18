@@ -12,6 +12,7 @@ from mlox.application.payloads import (
     ServiceLogsData,
     ServiceSummary,
 )
+from mlox.config import AmbiguousTemplateError, filter_config_substrings
 from mlox.application.result import OperationResult
 from mlox.config import load_all_service_configs
 from mlox.logs import supports_logs
@@ -341,7 +342,10 @@ def add_service(
     params: Optional[Dict[str, str]] = None,
     service: AbstractService | None = None,
 ) -> OperationResult[ServiceData]:
-    config = load_service_config(template_id)
+    try:
+        config = load_service_config(template_id)
+    except AmbiguousTemplateError as exc:
+        return OperationResult(False, 6, str(exc))
     if not config:
         return OperationResult(False, 6, "Service template not found.")
     infra = project.infrastructure
@@ -698,9 +702,9 @@ def _service_log_labels(service: object) -> List[str]:
     return list(service.log_labels()) if supports_logs(service) else []
 
 
-def list_service_configs(list_configs) -> OperationResult[ListConfigsData]:
+def list_service_configs(list_configs, substrings=None) -> OperationResult[ListConfigsData]:
     payload: list[ConfigSummary] = [
-        {"id": cfg.id, "path": cfg.path} for cfg in list_configs()
+        {"id": cfg.id, "path": cfg.path} for cfg in filter_config_substrings(list_configs(), substrings)
     ]
     message = "No service configs found." if not payload else "Service configs retrieved."
     return OperationResult(True, 0, message, {"configs": payload})

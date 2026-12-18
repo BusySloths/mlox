@@ -429,15 +429,36 @@ def load_service_config_by_id(service_id: str) -> ServiceConfig | None:
     # and project state while displaying the semantic-versioned ID in catalogs.
     aliases = {"docker-proxy-1-docker": "docker-proxy-1.0.0-docker"}
     service_id = aliases.get(service_id, service_id)
-    # for service configs
-    for config in load_all_service_configs(prefix="mlox"):
+    configs = load_all_service_configs(prefix="mlox") + load_all_service_configs(prefix="mlox-server")
+    for config in configs:
         if config.id == service_id:
             return config
-    # for all server configs
-    for config in load_all_service_configs(prefix="mlox-server"):
-        if config.id == service_id:
-            return config
-    return None
+    return resolve_config_substrings(configs, service_id)
+
+
+def filter_config_substrings(
+    configs: List[ServiceConfig], substrings: str | list[str] | None = None,
+) -> List[ServiceConfig]:
+    """Filter config IDs by all whitespace-separated terms, ignoring case."""
+    if isinstance(substrings, str):
+        substrings = [substrings]
+    terms = [term.casefold() for value in (substrings or []) for term in value.split()]
+    return [config for config in configs if all(term in config.id.casefold() for term in terms)]
+
+
+class AmbiguousTemplateError(ValueError):
+    """A template selector matched more than one catalog ID."""
+
+
+def resolve_config_substrings(configs: List[ServiceConfig], selector: str) -> ServiceConfig | None:
+    """Resolve a unique ID match or report every ambiguous candidate."""
+    if not selector.strip():
+        return None
+    matches = filter_config_substrings(configs, selector)
+    if len(matches) > 1:
+        ids = sorted({config.id for config in matches})
+        raise AmbiguousTemplateError("Multiple templates match: " + ", ".join(ids))
+    return matches[0] if matches else None
 
 
 def _load_builtin_configs(
