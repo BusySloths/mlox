@@ -18,13 +18,14 @@ import logging
 import json
 
 from dataclasses import dataclass, field
-from typing import Dict, Any, List
+from typing import Dict, Any, List, cast
 
 import yaml
 
 from mlox.service import (
     AbstractLogService,
     AbstractModelServerService,
+    AbstractModelRegistryService,
     AbstractService,
     AbstractAppService,
     ServiceCapability,
@@ -42,11 +43,12 @@ logging.basicConfig(
 
 @dataclass
 class LiteLLMDockerService(
-    AbstractService, AbstractModelServerService, AbstractAppService, AbstractLogService
+    AbstractService, AbstractModelServerService, AbstractModelRegistryService, AbstractAppService, AbstractLogService
 ):
     capabilities = {
         ServiceCapability.LLM,
         ServiceCapability.MODEL_SERVER,
+        ServiceCapability.MODEL_REGISTRY,
         ServiceCapability.APP,
         ServiceCapability.LOGS,
     }
@@ -169,10 +171,14 @@ class LiteLLMDockerService(
     def is_model(self, name: str) -> bool:
         return any(entry.get("name") == name for entry in self.list_supported_models())
 
-    def get_registry(self):
-        return None
+    def get_registry(self) -> AbstractModelRegistryService:
+        """The gateway owns the registry of routes served by this endpoint."""
+        return cast(AbstractModelRegistryService, self)
 
     def list_supported_models(self) -> List[Dict[str, Any]]:
+        return self.list_models()
+
+    def list_models(self, filter: str | None = None) -> List[Dict[str, Any]]:
         """Query the running gateway's own model list (nothing is cached locally).
 
         Models are no longer seeded at mlox creation time - they are added
@@ -192,6 +198,7 @@ class LiteLLMDockerService(
                 "model_uri": str((entry.get("litellm_params", {}) or {}).get("model", "-")),
             }
             for entry in models
+            if not filter or filter in str(entry.get("model_name", "-"))
         ]
 
     def _client(self) -> LiteLLMClient:

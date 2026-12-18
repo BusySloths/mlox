@@ -22,6 +22,8 @@ requirements:
   ram_gb: 6.0
   disk_gb: 10.0
 groups:
+  model-server: null
+  model-registry: null
   llm: null
   service: null
   backend:
@@ -32,6 +34,7 @@ capabilities:
   - app
   - llm
   - model_server
+  - model_registry
   backend:
   - docker
 ports:

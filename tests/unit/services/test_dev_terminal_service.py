@@ -24,7 +24,10 @@ def test_bundled_ghostty_terminfo_compiles(tmp_path) -> None:
     env = {**os.environ, "TERMINFO": str(tmp_path), "TERMINFO_DIRS": str(tmp_path)}
     result = subprocess.run(["infocmp", "-x", "xterm-ghostty"], env=env, check=True, capture_output=True, text=True)
     assert "xterm-ghostty|ghostty|" in result.stdout
-    assert (tmp_path / "x" / "xterm-ghostty").is_file()
+    assert any(
+        (tmp_path / directory / "xterm-ghostty").is_file()
+        for directory in ("x", "78")  # ncurses uses character or hex directory names.
+    )
 
 
 def test_setup_uploads_ghostty_terminfo_before_installer() -> None:

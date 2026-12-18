@@ -155,3 +155,102 @@ def test_remove_model_calls_client_delete(monkeypatch):
 def test_remove_model_requires_an_id():
     result = litellm.remove_model(make_litellm_service(), "")
     assert not result.success
+
+
+def test_gateway_registry_contract_and_live_models(monkeypatch):
+    from mlox.contracts.services import AbstractModelRegistryService, ServiceCapability
+    from mlox.services.litellm.docker import LiteLLMDockerService
+
+    service = object.__new__(LiteLLMDockerService)
+    service.state = "running"
+    client = FakeClient("", "")
+    monkeypatch.setattr(service, "_client", lambda: client)
+
+    assert isinstance(service, AbstractModelRegistryService)
+    assert ServiceCapability.MODEL_REGISTRY in service.capabilities
+    assert ServiceCapability.MODEL_SERVER in service.capabilities
+    assert service.get_registry() is service
+    expected = [{
+        "name": "tinyllama", "version": "-", "type": "LiteLLM",
+        "status": "running", "model_uri": "ollama/tinyllama",
+    }]
+    assert service.list_models() == expected
+    assert service.list_supported_models() == expected
+    assert service.list_models(filter="llama") == expected
+    assert service.list_models(filter="missing") == []
+    assert service.list_models(filter="") == expected
+    assert service.is_model("tinyllama")
+    monkeypatch.setattr(client, "list_models", lambda: [])
+    assert service.list_models() == []
+    assert not service.is_model("tinyllama")
+
+
+def test_gateway_registry_handles_unreachable_gateway(monkeypatch):
+    from mlox.services.litellm.docker import LiteLLMDockerService
+
+    service = object.__new__(LiteLLMDockerService)
+
+    def unavailable():
+        raise RuntimeError("unreachable")
+
+    monkeypatch.setattr(service, "_client", unavailable)
+    assert service.list_models() == []
+    assert service.list_supported_models() == []
+
+
+def test_gateway_is_discoverable_as_registry_and_server():
+    from mlox.config import load_all_service_configs
+    from mlox.services.litellm.docker import LiteLLMDockerService
+    from mlox.tui.services.setup import _model_registry_options
+
+    config = next(c for c in load_all_service_configs(include_plugins=False)
+                  if c.id == "litellm-1.113.5-docker")
+    assert {"model_registry", "model_server"} <= config.service_capabilities()
+    assert {"model-registry", "model-server"} <= config.groups.keys()
+    service = object.__new__(LiteLLMDockerService)
+    service.uuid = "gateway-1"
+    service.name = "Gateway"
+    infra = SimpleNamespace(bundles=[SimpleNamespace(services=[service])])
+    assert _model_registry_options(infra) == [("Gateway (gateway-)", "gateway-1")]
+
+
+def test_gateway_endpoint_nests_under_its_own_registry(monkeypatch):
+    from mlox.application.use_cases.models import describe_model_operations
+    from mlox.config import load_all_service_configs
+    from mlox.infra import Infrastructure
+    from mlox.tui.screens.dashboard.models_panel import ModelsPanel
+
+    configs = {config.id: config for config in load_all_service_configs(include_plugins=False)}
+    service = configs["litellm-1.113.5-docker"].instantiate_service({})
+    assert service is not None
+    service.uuid = "gateway-1"
+    service.name = "Gateway"
+    service.state = "running"
+    service.service_urls = {"Service": "https://gateway.example"}
+    service.service_config_id = "litellm-1.113.5-docker"
+    monkeypatch.setattr(service, "_client", lambda: FakeClient("", ""))
+    infra = Infrastructure()
+    infra.configs = configs
+    infra.bundles = [SimpleNamespace(services=[service])]
+    assert infra.filter_by_group("model-registry") == [service]
+    assert infra.filter_by_group("model-server") == [service]
+
+    result = describe_model_operations(infra)
+
+    assert result.success
+    assert [row["id"] for row in result.data["registries"]] == [service.uuid]
+    endpoints = result.data["endpoints"]
+    assert len(endpoints) == 1
+    assert endpoints[0]["registry_id"] == service.uuid
+    assert result.data["models_by_endpoint"][service.uuid][0]["name"] == "tinyllama"
+
+    # Exercise the panel's selection filter with the application result.
+    populated = []
+    selected = []
+    panel = SimpleNamespace(
+        _endpoints=endpoints, _endpoint_ids=[service.uuid],
+        _populate_endpoints=populated.extend, _select_endpoint=selected.append,
+    )
+    ModelsPanel._select_registry(panel, service.uuid)
+    assert populated == endpoints
+    assert selected == [service.uuid]
