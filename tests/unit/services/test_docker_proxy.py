@@ -337,3 +337,25 @@ def test_route_requires_endpoint_if_selected_app_cannot_supply_one():
     assert not result.success
     assert 'supply a backend URL' in result.message
     assert not service.routes
+
+
+def test_gateway_restart_recreates_process_and_preserves_acme_mount():
+    service = proxy()
+    service.exec.execute = lambda *args, **kwargs: ''
+    calls = []
+    service.exec.docker_restart = lambda *args, **kwargs: calls.append((args, kwargs)) or ''
+    original = dict(service.exec.files)
+    assert service.restart(None) is True
+    assert calls == [((None, f'{service.target_path}/docker-compose.yaml',
+                      f'{service.target_path}/service.env'), {'force_recreate': True})]
+    assert service.exec.files == original
+    assert service.exec.down == []
+    assert service.state == 'starting'
+
+
+def test_gateway_restart_failure_is_reported():
+    service = proxy()
+    service.exec.execute = lambda *args, **kwargs: ''
+    service.exec.docker_restart = lambda *args, **kwargs: None
+    with pytest.raises(RuntimeError, match='Could not restart'):
+        service.restart(None)

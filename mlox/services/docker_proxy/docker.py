@@ -239,6 +239,18 @@ class DockerProxyService(AbstractService, AbstractHealthService, AbstractProxySe
                 self._check_ingress_ports(conn)
             raise
 
+    def restart(self, conn):
+        """Restart Traefik so failed ACME requests can retry after DNS repairs."""
+        self._check_ingress_ports(conn)
+        result = self.exec.docker_restart(
+            conn, f'{self.target_path}/{self.target_docker_script}',
+            f'{self.target_path}/{self.target_docker_env}', force_recreate=True,
+        )
+        if result is None:
+            raise RuntimeError('Could not restart Traefik Gateway; see the command logs.')
+        self.state = 'starting'
+        return True
+
     def spin_down(self, conn):
         self.exec.docker_down(conn, f'{self.target_path}/{self.target_docker_script}', f'{self.target_path}/{self.target_docker_env}', remove_volumes=False)
         self.state = 'stopped'

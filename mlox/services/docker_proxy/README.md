@@ -100,3 +100,10 @@ initial service is experimental: run the dedicated Multipass integration test
 on a disposable server with `uv run pytest tests/integration/test_service_docker_proxy.py -v`.
 It covers self-signed forwarding and live route removal, but live public ACME
 issuance needs separate DNS and network validation.
+
+
+If certificate issuance fails because DNS was incorrect, correct both A and
+AAAA records before retrying. Gateway restart recreates the Traefik container
+to retry with fresh DNS resolution, preserving ACME storage and route files.
+This briefly interrupts all routes on that gateway. Other Compose services
+may reconcile without restarting their processes.
