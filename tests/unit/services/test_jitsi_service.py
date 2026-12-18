@@ -134,3 +134,31 @@ def test_setup_form_materializes_external_origin():
     assert form.materialize({"jitsi_public_url": "https://meet.example.org"}, None)["${JITSI_PUBLIC_URL}"] == (
         "https://meet.example.org"
     )
+
+
+def test_health_migrates_original_saved_container_mapping_without_redeployment():
+    service = make_service()
+    service.exec = JitsiDockerService.__dataclass_fields__["exec"].default_factory()
+    saved = dataclass_to_dict(service)
+    saved.pop("public_url", None)
+    saved["compose_service_names"] = {"Application": "mlox-app-14443", "Traefik": "mlox-app-proxy-14443"}
+    restored = dict_to_dataclass(saved)
+    restored.exec = FakeExecutor()
+    restored.service_urls["Web UI"] = "https://192.0.2.1:14443"
+    checked = []
+    restored.exec.docker_service_state = lambda conn, name: checked.append(name) or "running\n"
+    restored.exec.execute = lambda *args, **kwargs: "200\n"
+    assert restored.get_health(None)["healthy"] is True
+    assert set(checked) == {
+        "mlox-app-14443", "mlox-app-14443-prosody", "mlox-app-14443-jicofo",
+        "mlox-app-14443-jvb", "mlox-app-proxy-14443",
+    }
+
+
+def test_unknown_health_explains_each_container_state():
+    service = make_service()
+    service.exec.docker_service_state = lambda conn, name: "restarting" if name.endswith("-jvb") else "running"
+    result = service.get_health(None)
+    assert result["healthy"] is False
+    assert "jvb=restarting" in result["detail"]
+    assert "prosody=running" in result["detail"]

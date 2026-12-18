@@ -48,3 +48,13 @@ Container health includes all five containers after project reload. Docker
 inspect output is normalized before interpreting states. Starting Compose
 reports starting; health polling checks container states and HTTPS on the Jitsi
 VPS. This local probe does not verify the remote gateway or a complete media call.
+
+
+For installations created by earlier MLOX versions, updating MLOX and reopening
+the project is enough to use the current health-check code; reinstalling the
+Jitsi containers is not necessary. Health checks rebuild the expected container
+mapping even when the saved project contains the original two-container map.
+Run Check Health to refresh a persisted unknown state. An unhealthy result
+includes individual container states; a failed HTTPS probe is reported separately.
+Deployment configuration changes (such as the public signaling URL) still need
+setup/reconciliation of the Compose stack and are separate from health detection.

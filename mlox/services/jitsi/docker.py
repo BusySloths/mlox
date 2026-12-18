@@ -28,17 +28,31 @@ class JitsiDockerService(CatalogAppDockerService):
                 raise ValueError("Jitsi public URL must be an HTTPS origin without a path or credentials.")
             if parsed.port is not None and not 1 <= parsed.port <= 65535:
                 raise ValueError("Invalid Jitsi public URL port.")
-        self.compose_service_names = {
-            "app": f"mlox-app-{self.port}",
-            **{name: f"mlox-app-{self.port}-{name}" for name in ("prosody", "jicofo", "jvb")},
-            "traefik": f"mlox-app-proxy-{self.port}",
-        }
+        self._refresh_container_names()
         self.jvb_udp = int(self.jvb_udp)
         if not 1 <= self.jvb_udp <= 65535:
             raise ValueError("JVB UDP port must be between 1 and 65535.")
         self.jicofo_password = self.jicofo_password or secrets.token_urlsafe(24)
         self.jvb_password = self.jvb_password or secrets.token_urlsafe(24)
         self.service_ports["JVB UDP"] = self.jvb_udp
+
+    def _refresh_container_names(self):
+        self.compose_service_names = {
+            "app": f"mlox-app-{self.port}",
+            **{name: f"mlox-app-{self.port}-{name}" for name in ("prosody", "jicofo", "jvb")},
+            "traefik": f"mlox-app-proxy-{self.port}",
+        }
+
+    def check(self, conn):
+        # Deserialization restores init=False fields after __post_init__, including
+        # the two-container mapping saved by the original implementation.
+        self._refresh_container_names()
+        result = super().check(conn)
+        if result["status"] != "running":
+            result["detail"] = "Container states: " + ", ".join(
+                f"{name}={state}" for name, state in result["services"].items()
+            )
+        return result
 
     def _service_env(self):
         return (f"JICOFO_AUTH_PASSWORD={self.jicofo_password}\n"
