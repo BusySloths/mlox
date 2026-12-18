@@ -41,6 +41,10 @@ class AbstractProxyService(ABC):
     def list_routes(self) -> Dict[str, Dict[str, Any]]:
         """Return configured routes and their optional service references."""
 
+    def retry_certificate(self, conn, *, hostname: str) -> None:
+        """Request certificate retry when the proxy supports live ACME recovery."""
+        raise NotImplementedError("This proxy does not support certificate retry.")
+
     def list_relayed_services(self) -> set[str]:
         """Return explicitly linked service UUIDs; legacy routes may be unlinked."""
         return {str(route['service_uuid']) for route in self.list_routes().values() if route.get('service_uuid')}

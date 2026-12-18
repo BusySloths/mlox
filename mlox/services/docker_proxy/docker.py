@@ -98,6 +98,10 @@ class DockerProxyService(AbstractService, AbstractHealthService, AbstractProxySe
             if backend_host and not re.fullmatch(r'[A-Za-z0-9.:-]+', backend_host):
                 raise ValueError('Invalid backend Host header.')
             key = 'route-' + hashlib.sha256(host.encode()).hexdigest()[:20]
+            # A new router identity creates a real provider configuration event,
+            # even when the hostname/backend are unchanged after a failed ACME attempt.
+            if route.get('certificate_retry'):
+                key += '-' + hashlib.sha256(str(route['certificate_retry']).encode()).hexdigest()[:12]
             router: dict[str, Any] = {'rule': f'Host(`{host}`)', 'entryPoints': ['websecure'], 'service': key, 'tls': {}}
             if mode == 'letsencrypt':
                 router['tls'] = {'certResolver': 'letsencrypt'}
@@ -177,6 +181,18 @@ class DockerProxyService(AbstractService, AbstractHealthService, AbstractProxySe
             raise ValueError(f'No route exists for {host}.')
         routes = dict(self.routes)
         del routes[host]
+        self._write_configuration(conn, routes)
+        self.routes = routes
+
+    def retry_certificate(self, conn, *, hostname: str) -> None:
+        """Trigger live ACME reconsideration without removing routes or certificates."""
+        host = _hostname(hostname)
+        if host not in self.routes:
+            raise ValueError(f'No route exists for {host}.')
+        if self.routes[host].get('tls_mode') != 'letsencrypt':
+            raise ValueError("Certificate retry requires a Let's Encrypt route.")
+        routes = {name: dict(route) for name, route in self.routes.items()}
+        routes[host]['certificate_retry'] = uuid.uuid4().hex
         self._write_configuration(conn, routes)
         self.routes = routes
 

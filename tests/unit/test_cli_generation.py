@@ -125,6 +125,7 @@ def test_simple_commands_are_generated_but_model_deploy_stays_explicit():
         "proxy-routes",
         "proxy-route-add",
         "proxy-route-remove",
+        "proxy-certificate-retry",
         "inspect",
         "list",
         "add",

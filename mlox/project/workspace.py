@@ -905,6 +905,10 @@ class ProjectWorkspace:
     def remove_proxy_route(self, *, name: str, hostname: str) -> OperationResult[dict[str, Any]]:
         return self._mutate_proxy_routes(name, lambda: docker_proxy.remove_route(self._state, name=name, hostname=hostname))
 
+    def retry_proxy_certificate(self, *, name: str, hostname: str) -> OperationResult[dict[str, Any]]:
+        return self._mutate_proxy_routes(name, lambda: docker_proxy.retry_certificate(
+            self._state, name=name, hostname=hostname))
+
     def _mutate_proxy_routes(self, name: str, operation) -> OperationResult[dict[str, Any]]:
         from mlox.services.docker_proxy.docker import DockerProxyService
 

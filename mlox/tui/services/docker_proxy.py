@@ -68,6 +68,7 @@ class DockerProxyPanel(Vertical):
         yield Static('Public HTTPS routes. Existing backend services remain unchanged.')
         with Horizontal(id="proxy-route-actions"):
             yield Button('Add route', id='proxy-route-add', variant='primary')
+            yield Button('Retry certificate', id='proxy-certificate-retry')
             yield Button('Remove selected route', id='proxy-route-remove', variant='warning')
         table = DataTable(id='proxy-routes')
         table.cursor_type = 'row'
@@ -115,6 +116,18 @@ class DockerProxyPanel(Vertical):
                   tls_mode=values['tls_mode'], insecure_backend=values['insecure_backend'] == 'true',
                   backend_host=values['backend_host'], tls_secret_manager_uuid=manager, tls_secret_name=secret,
                   service_uuid=values.get('service_uuid', '')))
+
+    @on(Button.Pressed, '#proxy-certificate-retry')
+    def retry_certificate(self):
+        index = self.query_one('#proxy-routes', DataTable).cursor_row
+        if index is None or not 0 <= index < len(self._hosts):
+            self.notify('Select a route first.', severity='warning')
+            return
+        host = self._hosts[index]
+        if self.service.routes[host].get('tls_mode') != 'letsencrypt':
+            self.notify("Certificate retry requires a Let's Encrypt route.", severity='warning')
+            return
+        self._run(lambda ws: ws.retry_proxy_certificate(name=self.service.name, hostname=host))
 
     @on(Button.Pressed, '#proxy-route-remove')
     def remove_route(self):

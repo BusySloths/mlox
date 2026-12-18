@@ -107,3 +107,22 @@ AAAA records before retrying. Gateway restart recreates the Traefik container
 to retry with fresh DNS resolution, preserving ACME storage and route files.
 This briefly interrupts all routes on that gateway. Other Compose services
 may reconcile without restarting their processes.
+
+For a failed Let's Encrypt request, select the route and choose **Retry
+certificate**, or run:
+
+```sh
+mlox service proxy-certificate-retry --name docker-proxy --hostname meet.example.org
+```
+
+This updates the selected router's identity atomically so Traefik receives a
+changed configuration and reconsiders missing certificates. It keeps the route
+active, preserves existing certificates and ACME account storage, and does not
+restart the gateway. Successful submission means the retry was requested, not
+that a certificate was issued: check the gateway logs and public HTTPS result.
+
+Traefik skips domains already covered by certificates and requests already in
+progress. This action retries missing issuance; it does not force renewal or
+revoke a valid certificate. Traefik also reconsiders other missing certificates
+on a configuration event. Correct DNS and challenge reachability first; avoid
+repeated requests while those failures persist.
