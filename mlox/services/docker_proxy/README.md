@@ -126,3 +126,29 @@ progress. This action retries missing issuance; it does not force renewal or
 revoke a valid certificate. Traefik also reconsiders other missing certificates
 on a configuration event. Correct DNS and challenge reachability first; avoid
 repeated requests while those failures persist.
+
+## Diagnosing 404 responses and empty logs
+
+Gateway deployments enable JSON operational and access logs on the container
+output, available in the Logs panel. A request entry includes RouterName,
+ServiceName, DownstreamStatus and OriginStatus, which help distinguish a missing
+gateway route from a backend's 404. Operational logs alone do not normally
+record ordinary 404 responses.
+
+For an existing deployment created before access logging was enabled, update
+MLOX and regenerate the gateway Compose configuration in place:
+
+```sh
+mlox service setup --name docker-proxy
+```
+
+Use the actual gateway service name. This reconciles/recreates the gateway
+container and briefly interrupts its routes; it preserves ACME storage, routes
+and backend applications. Refresh the failing URL, then refresh Logs.
+
+For a catalog app with its own Traefik router, set the route's Backend Host
+header override to the hostname/IP in the app's direct URL, without scheme or
+port. For Jitsi at https://JITSI_VPS_IP:8441, use JITSI_VPS_IP. New app endpoint
+suggestions include this override for both local and remote gateways. Previously
+saved routes retain their settings; recreate a route with the correct override
+if it is blank. The public domain remains the gateway router's hostname.

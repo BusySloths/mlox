@@ -154,6 +154,8 @@ class DockerProxyService(AbstractService, AbstractHealthService, AbstractProxySe
             'restart': 'unless-stopped', 'ports': ['80:80', '443:443'],
             'extra_hosts': ['host.docker.internal:host-gateway'],
             'command': ['--providers.file.directory=/config', '--providers.file.watch=true',
+                        '--log.level=INFO', '--log.format=json',
+                        '--accesslog=true', '--accesslog.format=json',
                         '--entrypoints.web.address=:80', '--entrypoints.websecure.address=:443',
                         '--entrypoints.web.http.redirections.entrypoint.to=websecure',
                         '--entrypoints.web.http.redirections.entrypoint.scheme=https',

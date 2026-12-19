@@ -162,3 +162,13 @@ def test_unknown_health_explains_each_container_state():
     assert result["healthy"] is False
     assert "jvb=restarting" in result["detail"]
     assert "prosody=running" in result["detail"]
+
+
+@pytest.mark.parametrize("proxy_host", ["192.0.2.1", "192.0.2.2"])
+def test_proxy_endpoint_supplies_backend_host_for_local_and_remote_gateways(proxy_host):
+    service = make_service()
+    service.service_urls["Web UI"] = "https://192.0.2.1:14443"
+    endpoint = service.get_proxy_endpoint(app_host="192.0.2.1", proxy_host=proxy_host)
+    assert endpoint["host_header"] == "192.0.2.1"
+    host = "host.docker.internal" if proxy_host == "192.0.2.1" else "192.0.2.1"
+    assert endpoint["url"] == f"https://{host}:14443"

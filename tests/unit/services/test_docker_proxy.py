@@ -434,3 +434,15 @@ def test_workspace_retry_restores_route_configuration_if_project_save_fails():
     assert not result.success
     assert service.routes['meet.example.org'] == previous
     assert dynamic(service) == before
+
+
+def test_gateway_emits_operational_and_request_logs_to_docker():
+    service = proxy()
+    compose = yaml.safe_load(service.exec.files[f'{service.target_path}/docker-compose.yaml'])
+    command = compose['services']['traefik']['command']
+    assert '--log.level=INFO' in command
+    assert '--log.format=json' in command
+    assert '--accesslog=true' in command
+    assert '--accesslog.format=json' in command
+    assert not any('filepath' in option for option in command)
+    assert service.log_labels() == ['Traefik']
