@@ -104,3 +104,10 @@ disabled and organizer sessions have a one-hour lifetime.
 This uses the pinned release's internal authentication. Upstream now recommends
 JWT/SSO for new installations and deprecates the older secure-domain approach:
 https://jitsi.github.io/handbook/docs/devops-guide/secure-domain/
+
+Organizer password input waits for Prosody's password prompts, separately from
+SSH sudo authentication. The command uses unbuffered prompts and no terminal
+echo, so the organizer password cannot be consumed as a sudo password.
+If provisioning fails, MLOX reports the management command's exit code and
+redacted stdout/stderr. These diagnostics are in the MLOX result message;
+the Prosody container log may only show its normal startup events.

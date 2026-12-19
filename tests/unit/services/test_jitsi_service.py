@@ -195,18 +195,24 @@ def test_organizer_passwords_use_stdin_and_never_command_or_project(action, verb
     calls = []
 
     def sudo(command, **kwargs):
-        stream = kwargs["in_stream"]
-        calls.append((command, kwargs, stream.read() if stream is not False else ""))
+        calls.append((command, kwargs))
         return SimpleNamespace(exited=0, stdout="", stderr="")
 
     service.manage_organizer(SimpleNamespace(sudo=sudo), action=action, username="alice", password=password)
-    command, kwargs, stdin = calls[0]
+    command, kwargs = calls[0]
     assert f"{verb} alice@meet.jitsi" in command
     assert password not in command
     assert kwargs["pty"] is False
     assert kwargs["echo_stdin"] is False
     assert kwargs["hide"] is True
-    assert stdin == ("" if action == "remove" else password + "\n" + password + "\n")
+    assert kwargs["in_stream"] is False
+    watchers = kwargs["watchers"]
+    assert len(watchers) == (0 if action == "remove" else 2)
+    if watchers:
+        assert list(watchers[0].submit("unrelated output")) == []
+        assert list(watchers[0].submit("Enter new password: ")) == [password + "\n"]
+        assert list(watchers[1].submit("Retype new password: ")) == [password + "\n"]
+    assert "stdbuf -o0 -e0" in command
     assert password not in repr(dataclass_to_dict(service))
 
 
@@ -248,3 +254,44 @@ def test_apply_organizer_access_reconciles_old_deployment_without_changing_crede
     assert (service.target_path, service.jvb_password, service.jicofo_password) == original
     assert service.exec.up == [(f"{service.target_path}/docker-compose.yaml", f"{service.target_path}/service.env")]
     assert service.exec.down == []
+
+
+def test_account_command_returns_redacted_stdout_and_stderr_on_failure():
+    service = make_service()
+    password = "secret-password-123"
+    conn = SimpleNamespace(sudo=lambda *args, **kwargs: SimpleNamespace(
+        exited=1, stdout="could not set " + password, stderr="\x1b[31madmin socket unavailable\x1b[0m"))
+    with pytest.raises(RuntimeError) as error:
+        service.manage_organizer(conn, action="add", username="alice", password=password)
+    assert password not in str(error.value)
+    assert "[redacted]" in str(error.value)
+    assert "exit 1" in str(error.value)
+    assert "admin socket unavailable" in str(error.value)
+    assert "\x1b" not in str(error.value)
+
+
+def test_account_password_waits_for_sudo_and_prosody_prompts(tmp_path):
+    """Exercise the actual Invoke input machinery, including a sudo prompt."""
+    import sys
+    import shlex
+    from invoke import Context, Responder
+
+    helper = tmp_path / "prompt_sequence.py"
+    helper.write_text(
+        "import sys\n"
+        "sys.stderr.write('[sudo] password: '); sys.stderr.flush()\n"
+        "assert sys.stdin.readline().strip() == 'sudo-only'\n"
+        "sys.stdout.write('Enter new password: '); sys.stdout.flush()\n"
+        "assert sys.stdin.readline().strip() == 'organizer-only-123'\n"
+        "sys.stdout.write('Retype new password: '); sys.stdout.flush()\n"
+        "assert sys.stdin.readline().strip() == 'organizer-only-123'\n"
+        "print('account created')\n"
+    )
+
+    def sudo(command, **kwargs):
+        kwargs["watchers"] = [Responder(pattern=r"\[sudo\] password: ", response="sudo-only\n")] + kwargs["watchers"]
+        return Context().run(f"{shlex.quote(sys.executable)} -u {shlex.quote(str(helper))}", **kwargs)
+
+    service = make_service()
+    service.manage_organizer(SimpleNamespace(sudo=sudo), action="add",
+                             username="alice", password="organizer-only-123")

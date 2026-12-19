@@ -1,13 +1,14 @@
 """Jitsi Meet behind the shared HTTPS application proxy."""
 from __future__ import annotations
 
-import io
 import re
 import shlex
 import ipaddress
 import secrets
 from dataclasses import dataclass, field
 from urllib.parse import unquote, urlsplit
+
+from invoke import Responder
 
 from mlox.services.catalog_apps.docker import CatalogAppDockerService, _option
 
@@ -92,21 +93,33 @@ class JitsiDockerService(CatalogAppDockerService):
     def _organizer_command(self, conn, command, *, password=None):
         self._refresh_container_names()
         container = shlex.quote(self.compose_service_names["prosody"])
-        # Passwords go through stdin, never argv, project fields or executor history.
-        stream = io.StringIO(password + "\n" + password + "\n") if password is not None else False
+        # Wait for the Prosody prompt: eagerly streaming a password can feed it
+        # to sudo instead. Fabric supplies its own separate sudo-password watcher.
+        watchers = []
+        if password is not None:
+            watchers = [
+                Responder(pattern=r"Enter new password: ?", response=password + "\n"),
+                Responder(pattern=r"Retype new password: ?", response=password + "\n"),
+            ]
         try:
             result = conn.sudo(
                 f"docker exec -i {container} {command}", hide=True, warn=True,
-                pty=False, in_stream=stream, echo_stdin=False, timeout=30,
+                pty=False, in_stream=False, echo_stdin=False, watchers=watchers, timeout=30,
             )
-        except Exception:
-            raise RuntimeError("Organizer operation failed; check the Prosody container and SSH connection.") from None
-        finally:
-            if stream is not False:
-                stream.close()
+        except Exception as exc:
+            raise RuntimeError(
+                f"Organizer operation failed ({type(exc).__name__}); check the Prosody container and SSH connection."
+            ) from None
         if result.exited:
-            # Do not echo remote output from commands handling passwords.
-            raise RuntimeError("Organizer operation failed; check the account and apply organizer access first.")
+            detail = str(result.stderr or "") + "\n" + str(result.stdout or "")
+            detail = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", detail)
+            if password:
+                detail = detail.replace(password, "[redacted]")
+            detail = detail.removeprefix("[sudo] password: ").strip()[:1000]
+            raise RuntimeError(
+                f"Organizer operation failed (exit {result.exited}): "
+                + (detail or "No command output; check the account and apply organizer access first.")
+            )
         return result.stdout.strip()
 
     def list_organizers(self, conn):
@@ -125,7 +138,8 @@ class JitsiDockerService(CatalogAppDockerService):
         if action != "remove" and (len(password) < 12 or len(password) > 1024
                                    or any(ord(char) < 32 or ord(char) == 127 for char in password)):
             raise ValueError("Organizer passwords must be 12-1024 characters without control characters.")
-        command = ("prosodyctl --config /config/prosody.cfg.lua "
+        # Unbuffered prompts are needed when Docker exec has no TTY.
+        command = ("stdbuf -o0 -e0 prosodyctl --config /config/prosody.cfg.lua "
                    + verbs[action] + " " + shlex.quote(username + "@meet.jitsi"))
         self._organizer_command(conn, command, password=password if action != "remove" else None)
 
