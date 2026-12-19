@@ -62,3 +62,15 @@ def remove_route(project, *, name, hostname):
         return OperationResult(True, 0, f'Removed proxy route for {hostname}.', {'routes': service.list_routes()})
     except Exception as exc:
         return OperationResult(False, 1, f'Could not remove proxy route: {exc}')
+
+
+def retry_certificate(project, *, name, hostname):
+    try:
+        service, bundle = _get_proxy(project, name)
+        with bundle.server.get_server_connection() as conn:
+            service.retry_certificate(conn, hostname=hostname)
+        return OperationResult(True, 0,
+                               f'Certificate retry requested for {hostname}; check gateway logs for the result.',
+                               {'routes': service.list_routes()})
+    except Exception as exc:
+        return OperationResult(False, 1, f'Could not request certificate retry: {exc}')

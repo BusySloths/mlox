@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import shlex
+import os
+import socket
+import struct
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -20,11 +23,12 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture(params=[
+    ("jitsi-stable-10741-docker", "prosody", "/config"),
     ("catalog-app-memos-0.31.0-docker", "app", "/var/opt/memos"),
     ("catalog-app-etherpad-2.6.1-docker", "db", "/var/lib/postgresql/data"),
     ("catalog-app-wikijs-2.5.306-docker", "db", "/var/lib/postgresql/data"),
     ("catalog-app-roundcube-1.6.11-docker", "app", "/var/roundcube/db"),
-], ids=["memos", "etherpad", "wikijs", "roundcube"])
+], ids=["jitsi", "memos", "etherpad", "wikijs", "roundcube"])
 def deployed_app(request, ubuntu_docker_server):
     config_id, volume_service, volume_path = request.param
     config = load_service_config_by_id(config_id)
@@ -78,6 +82,8 @@ def _in_container(conn, service, service_name, command):
 def test_app_https_and_persistent_data_after_stop_restart_and_removal(deployed_app):
     bundle, infra, service, volume_service, volume_path = deployed_app
     _wait_for_https(service, bundle)
+    if service.service_config_id == "jitsi-stable-10741-docker":
+        _assert_jvb_stun(service, bundle)
     marker = f"{volume_path}/mlox-integration-persistence"
     with bundle.server.get_server_connection() as conn:
         _in_container(conn, service, volume_service, f"printf mlox-persisted > {shlex.quote(marker)}")
@@ -153,3 +159,24 @@ def test_managed_certificate_is_served_by_traefik(ubuntu_docker_server, monkeypa
             service.exec.docker_down(conn, f"{service.target_path}/{service.target_docker_script}", f"{service.target_path}/{service.target_docker_env}", remove_volumes=True)
         if infra.get_service(service.name):
             remove_service(infra, service.name)
+
+
+def _assert_jvb_stun(service, bundle):
+    """A STUN binding response proves round-trip UDP reachability to JVB."""
+    transaction = os.urandom(12)
+    packet = struct.pack("!HHI", 1, 0, 0x2112A442) + transaction
+    deadline = time.monotonic() + 90
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(3)
+        while time.monotonic() < deadline:
+            sock.sendto(packet, (bundle.server.ip, int(service.jvb_udp)))
+            try:
+                reply, _ = sock.recvfrom(2048)
+            except socket.timeout:
+                continue
+            assert len(reply) >= 20
+            assert reply[4:20] == packet[4:20]
+            assert struct.unpack("!H", reply[:2])[0] == 0x0101
+            return
+    log_compose_diagnostics(service, bundle)
+    pytest.fail("JVB did not answer a STUN binding request on its published UDP port")

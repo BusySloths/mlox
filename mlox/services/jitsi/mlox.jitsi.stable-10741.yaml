@@ -1,0 +1,44 @@
+id: jitsi-stable-10741-docker
+name: Jitsi Meet
+version: stable-10741
+maintainer: Busy Sloths
+description_short: Host video meetings with open rooms over HTTPS.
+description: Jitsi Meet with web, Prosody, Jicofo and JVB containers. HTTPS uses the
+  app proxy; UDP media is published directly. Rooms are open without login.
+links:
+  project: https://jitsi.org/
+  documentation: https://jitsi.github.io/handbook/docs/devops-guide/devops-guide-docker
+  container_image: https://hub.docker.com/r/jitsi/web
+requirements:
+  cpus: 2.0
+  ram_gb: 4.0
+  disk_gb: 5.0
+groups:
+  service: null
+  application: null
+  backend:
+    docker: null
+capabilities:
+  service:
+  - logs
+  - app
+  - health
+  backend:
+  - docker
+ports:
+  web_ui: 8443
+  jvb_udp: 10000
+build:
+  class_name: mlox.services.jitsi.docker.JitsiDockerService
+  params:
+    name: jitsi-stable-10741
+    template: jitsi/docker-compose-jitsi-stable-10741.yaml
+    target_path: ${MLOX_USER_HOME}/mlox-jitsi
+    port: ${MLOX_AUTO_PORT_WEB_UI}
+    app_port: 80
+    tls_mode: ${APP_TLS_MODE}
+    tls_secret_manager_uuid: ${APP_TLS_SECRET_MANAGER_UUID}
+    tls_secret_name: ${APP_TLS_SECRET_NAME}
+    hostname: ${APP_HOSTNAME}
+    jvb_udp: ${MLOX_AUTO_PORT_JVB_UDP}
+    public_url: ${JITSI_PUBLIC_URL}

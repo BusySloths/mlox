@@ -337,3 +337,112 @@ def test_route_requires_endpoint_if_selected_app_cannot_supply_one():
     assert not result.success
     assert 'supply a backend URL' in result.message
     assert not service.routes
+
+
+def test_gateway_restart_recreates_process_and_preserves_acme_mount():
+    service = proxy()
+    service.exec.execute = lambda *args, **kwargs: ''
+    calls = []
+    service.exec.docker_restart = lambda *args, **kwargs: calls.append((args, kwargs)) or ''
+    original = dict(service.exec.files)
+    assert service.restart(None) is True
+    assert calls == [((None, f'{service.target_path}/docker-compose.yaml',
+                      f'{service.target_path}/service.env'), {'force_recreate': True})]
+    assert service.exec.files == original
+    assert service.exec.down == []
+    assert service.state == 'starting'
+
+
+def test_gateway_restart_failure_is_reported():
+    service = proxy()
+    service.exec.execute = lambda *args, **kwargs: ''
+    service.exec.docker_restart = lambda *args, **kwargs: None
+    with pytest.raises(RuntimeError, match='Could not restart'):
+        service.restart(None)
+
+
+def test_certificate_retry_changes_only_selected_route_and_keeps_storage():
+    service = proxy()
+    service.add_route(None, hostname='meet.example.org', backend='https://192.0.2.1:8441',
+                      tls_mode='letsencrypt', insecure_backend=True, backend_host='192.0.2.1')
+    service.add_route(None, hostname='other.example.org', backend='http://192.0.2.2:3000',
+                      tls_mode='letsencrypt')
+    before = dynamic(service)
+    files = set(service.exec.files)
+    other = dict(service.routes['other.example.org'])
+    service.retry_certificate(None, hostname='meet.example.org')
+    after = dynamic(service)
+    old_other = next(k for k, r in before['http']['routers'].items() if 'other.example.org' in r['rule'])
+    assert after['http']['routers'][old_other] == before['http']['routers'][old_other]
+    assert service.routes['other.example.org'] == other
+    assert len(after['http']['routers']) == 2
+    assert after != before
+    assert set(service.exec.files) == files  # No ACME storage writes or new files.
+    assert not service.exec.down
+    retry = service.routes['meet.example.org']['certificate_retry']
+    service.retry_certificate(None, hostname='meet.example.org')
+    assert service.routes['meet.example.org']['certificate_retry'] != retry
+
+
+@pytest.mark.parametrize('mode', ['self-signed', 'managed'])
+def test_certificate_retry_rejects_non_acme_routes(mode):
+    service = proxy()
+    service.routes['meet.example.org'] = {'tls_mode': mode}
+    before = dict(service.exec.files)
+    with pytest.raises(ValueError, match="Let's Encrypt"):
+        service.retry_certificate(None, hostname='meet.example.org')
+    assert service.exec.files == before
+
+
+def test_certificate_retry_failure_keeps_route_state():
+    service = proxy()
+    with pytest.raises(ValueError, match='No route'):
+        service.retry_certificate(None, hostname='missing.example.org')
+    service.add_route(None, hostname='meet.example.org', backend='http://192.0.2.1:80',
+                      tls_mode='letsencrypt')
+    previous = dict(service.routes['meet.example.org'])
+    service.exec.fail = True
+    with pytest.raises(RuntimeError, match='Could not apply'):
+        service.retry_certificate(None, hostname='meet.example.org')
+    assert service.routes['meet.example.org'] == previous
+
+
+def test_workspace_retry_restores_route_configuration_if_project_save_fails():
+    from contextlib import nullcontext
+    from mlox.application.result import OperationResult
+    from mlox.project.workspace import ProjectWorkspace
+
+    service = proxy()
+    service.state = 'running'
+    service.add_route(None, hostname='meet.example.org', backend='http://192.0.2.1:80',
+                      tls_mode='letsencrypt')
+    previous = dict(service.routes['meet.example.org'])
+    before = dynamic(service)
+    bundle = SimpleNamespace(server=SimpleNamespace(get_server_connection=lambda: nullcontext(None)))
+    infra = SimpleNamespace(get_service=lambda name: service, get_bundle_by_service=lambda candidate: bundle)
+    workspace = object.__new__(ProjectWorkspace)
+    workspace._state = SimpleNamespace(infrastructure=infra)
+
+    def fail_commit(operation):
+        result = operation()
+        assert result.success
+        assert 'requested' in result.message
+        return OperationResult(False, 1, 'Project save failed')
+
+    workspace._mutate = fail_commit
+    result = workspace.retry_proxy_certificate(name='docker-proxy', hostname='meet.example.org')
+    assert not result.success
+    assert service.routes['meet.example.org'] == previous
+    assert dynamic(service) == before
+
+
+def test_gateway_emits_operational_and_request_logs_to_docker():
+    service = proxy()
+    compose = yaml.safe_load(service.exec.files[f'{service.target_path}/docker-compose.yaml'])
+    command = compose['services']['traefik']['command']
+    assert '--log.level=INFO' in command
+    assert '--log.format=json' in command
+    assert '--accesslog=true' in command
+    assert '--accesslog.format=json' in command
+    assert not any('filepath' in option for option in command)
+    assert service.log_labels() == ['Traefik']
