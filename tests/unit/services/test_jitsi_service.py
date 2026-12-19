@@ -33,7 +33,7 @@ def test_stack_signaling_media_and_private_credentials():
     for name in ("app", "prosody", "jicofo"):
         assert "ports" not in services[name]
     for name in ("app", "prosody", "jicofo", "jvb"):
-        assert services[name]["environment"]["ENABLE_AUTH"] == "0"
+        assert services[name]["environment"]["ENABLE_AUTH"] == "1"
         assert services[name]["environment"]["PUBLIC_URL"] == "https://192.0.2.1:14443"
         assert services[name]["image"].endswith(":stable-10741")
     assert services["jvb"]["environment"]["JVB_ADVERTISE_IPS"] == "192.0.2.1"
@@ -172,3 +172,79 @@ def test_proxy_endpoint_supplies_backend_host_for_local_and_remote_gateways(prox
     assert endpoint["host_header"] == "192.0.2.1"
     host = "host.docker.internal" if proxy_host == "192.0.2.1" else "192.0.2.1"
     assert endpoint["url"] == f"https://{host}:14443"
+
+
+def test_organizer_auth_config_protects_main_domain_and_allows_guests():
+    service = make_service()
+    _, config, _, _ = service._configuration(SimpleNamespace(host="192.0.2.1"))
+    for name in ("app", "prosody", "jicofo"):
+        env = config["services"][name]["environment"]
+        assert env["ENABLE_AUTH"] == "1"
+        assert env["AUTH_TYPE"] == "internal"
+        assert env["ENABLE_GUESTS"] == "1"
+        assert env["XMPP_GUEST_DOMAIN"] == "guest.meet.jitsi"
+    env = config["services"]["jicofo"]["environment"]
+    assert env["JICOFO_ENABLE_AUTH"] == "1"
+    assert env["ENABLE_AUTO_LOGIN"] == "0"
+
+
+@pytest.mark.parametrize("action, verb", [("add", "adduser"), ("reset", "passwd"), ("remove", "deluser")])
+def test_organizer_passwords_use_stdin_and_never_command_or_project(action, verb):
+    service = make_service()
+    password = "a-very-private-password"
+    calls = []
+
+    def sudo(command, **kwargs):
+        stream = kwargs["in_stream"]
+        calls.append((command, kwargs, stream.read() if stream is not False else ""))
+        return SimpleNamespace(exited=0, stdout="", stderr="")
+
+    service.manage_organizer(SimpleNamespace(sudo=sudo), action=action, username="alice", password=password)
+    command, kwargs, stdin = calls[0]
+    assert f"{verb} alice@meet.jitsi" in command
+    assert password not in command
+    assert kwargs["pty"] is False
+    assert kwargs["echo_stdin"] is False
+    assert kwargs["hide"] is True
+    assert stdin == ("" if action == "remove" else password + "\n" + password + "\n")
+    assert password not in repr(dataclass_to_dict(service))
+
+
+def test_organizer_list_decodes_prosody_storage_names():
+    service = make_service()
+    conn = SimpleNamespace(sudo=lambda *args, **kwargs: SimpleNamespace(
+        exited=0, stdout="bob.dat\nalice%5fadmin.dat\nignored.txt\n", stderr=""))
+    assert service.list_organizers(conn) == ["alice_admin", "bob"]
+
+
+@pytest.mark.parametrize("username", ["", "Alice", "-root", "alice@other", "x;id", "a\nb"])
+def test_invalid_organizer_name_never_reaches_server(username):
+    service = make_service()
+    with pytest.raises(ValueError):
+        service.manage_organizer(None, action="add", username=username, password="long-safe-password")
+
+
+@pytest.mark.parametrize("password", ["short", "secret-password\n", "secret\rpassword", "secret-password\x00"])
+def test_invalid_organizer_password_never_reaches_server(password):
+    with pytest.raises(ValueError):
+        make_service().manage_organizer(None, action="add", username="alice", password=password)
+
+
+def test_failed_account_operation_does_not_expose_remote_password_echo():
+    service = make_service()
+    password = "private-password-123"
+    conn = SimpleNamespace(sudo=lambda *args, **kwargs: SimpleNamespace(exited=1, stdout=password, stderr=password))
+    with pytest.raises(RuntimeError) as error:
+        service.manage_organizer(conn, action="add", username="alice", password=password)
+    assert password not in str(error.value)
+
+
+def test_apply_organizer_access_reconciles_old_deployment_without_changing_credentials_or_path():
+    service = make_service()
+    original = service.target_path, service.jvb_password, service.jicofo_password
+    service.apply_organizer_access(SimpleNamespace(host="192.0.2.1"))
+    config = yaml.safe_load(service.exec.files[f"{service.target_path}/docker-compose.yaml"])
+    assert config["services"]["jicofo"]["environment"]["JICOFO_ENABLE_AUTH"] == "1"
+    assert (service.target_path, service.jvb_password, service.jicofo_password) == original
+    assert service.exec.up == [(f"{service.target_path}/docker-compose.yaml", f"{service.target_path}/service.env")]
+    assert service.exec.down == []

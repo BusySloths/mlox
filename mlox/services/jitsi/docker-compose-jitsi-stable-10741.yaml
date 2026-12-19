@@ -3,7 +3,10 @@ services:
     image: jitsi/web:stable-10741
     restart: unless-stopped
     environment:
-      ENABLE_AUTH: '0'
+      ENABLE_AUTH: '1'
+      AUTH_TYPE: internal
+      ENABLE_GUESTS: '1'
+      XMPP_GUEST_DOMAIN: guest.meet.jitsi
       ENABLE_XMPP_WEBSOCKET: '1'
       ENABLE_COLIBRI_WEBSOCKET: '1'
       XMPP_SERVER: prosody
@@ -23,7 +26,10 @@ services:
     image: jitsi/prosody:stable-10741
     restart: unless-stopped
     environment:
-      ENABLE_AUTH: '0'
+      ENABLE_AUTH: '1'
+      AUTH_TYPE: internal
+      ENABLE_GUESTS: '1'
+      XMPP_GUEST_DOMAIN: guest.meet.jitsi
       ENABLE_XMPP_WEBSOCKET: '1'
       ENABLE_COLIBRI_WEBSOCKET: '1'
       XMPP_SERVER: prosody
@@ -39,7 +45,13 @@ services:
     image: jitsi/jicofo:stable-10741
     restart: unless-stopped
     environment:
-      ENABLE_AUTH: '0'
+      JICOFO_AUTH_LIFETIME: 1 hour
+      JICOFO_ENABLE_AUTH: '1'
+      ENABLE_AUTO_LOGIN: '0'
+      ENABLE_AUTH: '1'
+      AUTH_TYPE: internal
+      ENABLE_GUESTS: '1'
+      XMPP_GUEST_DOMAIN: guest.meet.jitsi
       ENABLE_XMPP_WEBSOCKET: '1'
       ENABLE_COLIBRI_WEBSOCKET: '1'
       XMPP_SERVER: prosody
@@ -56,7 +68,10 @@ services:
     image: jitsi/jvb:stable-10741
     restart: unless-stopped
     environment:
-      ENABLE_AUTH: '0'
+      ENABLE_AUTH: '1'
+      AUTH_TYPE: internal
+      ENABLE_GUESTS: '1'
+      XMPP_GUEST_DOMAIN: guest.meet.jitsi
       ENABLE_XMPP_WEBSOCKET: '1'
       ENABLE_COLIBRI_WEBSOCKET: '1'
       XMPP_SERVER: prosody

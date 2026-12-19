@@ -2,9 +2,9 @@ id: jitsi-stable-10741-docker
 name: Jitsi Meet
 version: stable-10741
 maintainer: Busy Sloths
-description_short: Host video meetings with open rooms over HTTPS.
+description_short: Host video meetings with organizer accounts and guest joining.
 description: Jitsi Meet with web, Prosody, Jicofo and JVB containers. HTTPS uses the
-  app proxy; UDP media is published directly. Rooms are open without login.
+  app proxy; UDP media is published directly. Meeting organizers sign in to start rooms; guests can join after an organizer authenticates.
 links:
   project: https://jitsi.org/
   documentation: https://jitsi.github.io/handbook/docs/devops-guide/devops-guide-docker

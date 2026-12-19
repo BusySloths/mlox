@@ -1,9 +1,11 @@
 # Jitsi Meet
 
-The pinned stable-10741 stack runs web, Prosody, Jicofo and JVB with open
-rooms: anyone with the URL can start or join a meeting. No administrator is
-provisioned. Internal component passwords are generated per installation and
-persisted in the encrypted project and private service.env.
+The pinned stable-10741 stack runs web, Prosody, Jicofo and JVB. Only approved
+**meeting organizers** can start meetings. Guests can join after an organizer
+authenticates, without needing their own account. No organizer is provisioned
+automatically; add one using the controls below. Internal component passwords
+are generated per installation and persisted in the encrypted project and
+private service.env.
 
 Traefik serves HTTPS with its default self-signed certificate. Accept the
 certificate in your browser before granting microphone/camera access. The web
@@ -58,3 +60,47 @@ Run Check Health to refresh a persisted unknown state. An unhealthy result
 includes individual container states; a failed HTTPS probe is reported separately.
 Deployment configuration changes (such as the public signaling URL) still need
 setup/reconciliation of the Compose stack and are separate from health detection.
+
+
+## Meeting organizers
+
+In the Jitsi settings panel, choose **Apply organizer access** for an existing
+deployment created with open rooms. This regenerates the stack's configuration
+and reconciles containers in place, briefly interrupting meetings while preserving
+volumes, account data and certificates. Wait for Check Health to succeed before
+adding accounts. New deployments already require organizers.
+
+Use **Add organizer**, **Reset password**, **Remove organizer**, and **Refresh
+organizers** to manage the allowed accounts. Usernames start with a lowercase
+letter and contain lowercase letters, digits, underscores or hyphens (64
+characters maximum). Passwords require at least 12 characters. The CLI provides:
+
+```sh
+mlox service jitsi-organizer-access --name jitsi-stable-10741
+mlox service jitsi-organizer-add --name jitsi-stable-10741 --username alice
+mlox service jitsi-organizers --name jitsi-stable-10741
+mlox service jitsi-organizer-password --name jitsi-stable-10741 --username alice
+mlox service jitsi-organizer-remove --name jitsi-stable-10741 --username alice
+```
+
+Use your actual service name. Add/password commands prompt privately for the
+organizer password; the usual project password is separate. Prefer the prompt
+over passing --organizer-password in shell arguments.
+
+Accounts use Jitsi's internal Prosody authentication, stored as password hashes
+in the persistent jitsi-prosody volume. Organizer passwords are sent over SSH
+through stdin with echo disabled and are not saved in MLOX project fields or
+executor history. MLOX lists the accounts from Prosody rather than maintaining
+another allowlist. Prosody public registration remains disabled by the pinned
+image configuration. No extra container or public XMPP port is introduced.
+
+Both the domain URL and direct IP:port deployment use the same authentication.
+A guest arriving first waits for an organizer; guests can join a started meeting
+without an account. This is a meeting-creation restriction, not a private attendee
+allowlist. Removing/resetting an organizer blocks future authentication but does
+not forcibly end current meetings or authenticated sessions. Automatic login is
+disabled and organizer sessions have a one-hour lifetime.
+
+This uses the pinned release's internal authentication. Upstream now recommends
+JWT/SSO for new installations and deprecates the older secure-domain approach:
+https://jitsi.github.io/handbook/docs/devops-guide/secure-domain/

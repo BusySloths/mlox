@@ -20,7 +20,7 @@ from mlox.application.payloads import (
     ServiceLogsData,
 )
 from mlox.application.result import OperationResult
-from mlox.application.use_cases import docker_proxy, firewall, models, project, servers, services
+from mlox.application.use_cases import docker_proxy, jitsi, firewall, models, project, servers, services
 from mlox.config import (
     ServiceConfig,
     get_stacks_path,
@@ -887,6 +887,23 @@ class ProjectWorkspace:
         """List services across all project server bundles."""
 
         return services.list_services(self._state)
+
+    def list_jitsi_organizers(self, *, name: str) -> OperationResult[dict[str, Any]]:
+        return jitsi.organizer_operation(self._state, name=name, action="list")
+
+    def add_jitsi_organizer(self, *, name: str, username: str, password: str) -> OperationResult[dict[str, Any]]:
+        return jitsi.organizer_operation(self._state, name=name, action="add", username=username, password=password)
+
+    def reset_jitsi_organizer_password(
+        self, *, name: str, username: str, password: str
+    ) -> OperationResult[dict[str, Any]]:
+        return jitsi.organizer_operation(self._state, name=name, action="reset", username=username, password=password)
+
+    def remove_jitsi_organizer(self, *, name: str, username: str) -> OperationResult[dict[str, Any]]:
+        return jitsi.organizer_operation(self._state, name=name, action="remove", username=username)
+
+    def apply_jitsi_organizer_access(self, *, name: str) -> OperationResult[dict[str, Any]]:
+        return self._mutate(lambda: jitsi.organizer_operation(self._state, name=name, action="apply"))
 
     def list_proxy_routes(self, *, name: str) -> OperationResult[dict[str, Any]]:
         return docker_proxy.list_routes(self._state, name=name)

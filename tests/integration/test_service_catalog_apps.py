@@ -180,3 +180,72 @@ def _assert_jvb_stun(service, bundle):
             return
     log_compose_diagnostics(service, bundle)
     pytest.fail("JVB did not answer a STUN binding request on its published UDP port")
+
+
+@pytest.mark.parametrize("deployed_app", [
+    ("jitsi-stable-10741-docker", "prosody", "/config"),
+], indirect=True)
+def test_jitsi_organizer_accounts_authentication_and_persistence(deployed_app):
+    """Verify account CRUD with real Prosody authentication through HTTPS."""
+    bundle, infra, service, _, _ = deployed_app
+    _wait_for_https(service, bundle)
+    url = service.service_urls["Web UI"] + "/http-bind"
+    first, second = "integration-password-one", "integration-password-two"
+    username = "mlox_test_organizer"
+    try:
+        # The primary XMPP domain must not advertise anonymous authentication.
+        features = _jitsi_bosh_session(url, "meet.jitsi")[1]
+        assert "ANONYMOUS" not in features.text
+        guest = _jitsi_bosh_session(url, "guest.meet.jitsi")[1]
+        assert "ANONYMOUS" in guest.text
+        with bundle.server.get_server_connection() as conn:
+            service.manage_organizer(conn, action="add", username=username, password=first)
+            assert username in service.list_organizers(conn)
+        assert _jitsi_password_login(url, username, first)
+        assert not _jitsi_password_login(url, username, second)
+        with bundle.server.get_server_connection() as conn:
+            service.manage_organizer(conn, action="reset", username=username, password=second)
+            service.spin_down(conn)
+            service.spin_up(conn)
+        _wait_for_https(service, bundle)
+        assert _jitsi_password_login(url, username, second)
+        assert not _jitsi_password_login(url, username, first)
+        with bundle.server.get_server_connection() as conn:
+            assert username in service.list_organizers(conn)
+            service.manage_organizer(conn, action="remove", username=username)
+            assert username not in service.list_organizers(conn)
+        assert not _jitsi_password_login(url, username, second)
+    finally:
+        with bundle.server.get_server_connection() as conn:
+            if username in service.list_organizers(conn):
+                service.manage_organizer(conn, action="remove", username=username)
+
+
+def _jitsi_bosh_session(url, domain):
+    import xml.etree.ElementTree as ET
+
+    response = requests.post(url, data=(
+        "<body xmlns='http://jabber.org/protocol/httpbind' rid='1' "
+        f"to='{domain}' xml:lang='en' wait='10' hold='1' "
+        "xmlns:xmpp='urn:xmpp:xbosh' xmpp:version='1.0'/>"
+    ), headers={"Content-Type": "text/xml"}, verify=False, timeout=20)
+    response.raise_for_status()
+    root = ET.fromstring(response.text)
+    assert root.get("sid"), "Prosody did not establish a BOSH session"
+    return root.get("sid"), response
+
+
+def _jitsi_password_login(url, username, password):
+    import base64
+    import xml.etree.ElementTree as ET
+
+    sid, _ = _jitsi_bosh_session(url, "meet.jitsi")
+    payload = base64.b64encode((chr(0) + username + chr(0) + password).encode()).decode()
+    response = requests.post(url, data=(
+        f"<body xmlns='http://jabber.org/protocol/httpbind' rid='2' sid='{sid}'>"
+        "<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='PLAIN'>"
+        f"{payload}</auth></body>"
+    ), headers={"Content-Type": "text/xml"}, verify=False, timeout=20)
+    response.raise_for_status()
+    root = ET.fromstring(response.text)
+    return root.find("{urn:ietf:params:xml:ns:xmpp-sasl}success") is not None

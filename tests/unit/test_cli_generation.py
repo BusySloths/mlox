@@ -122,6 +122,11 @@ def test_simple_commands_are_generated_but_model_deploy_stays_explicit():
     }
     assert set(service.GENERATED_SERVICE_COMMANDS) == {
         "templates",
+        "jitsi-organizers",
+        "jitsi-organizer-add",
+        "jitsi-organizer-password",
+        "jitsi-organizer-remove",
+        "jitsi-organizer-access",
         "proxy-routes",
         "proxy-route-add",
         "proxy-route-remove",

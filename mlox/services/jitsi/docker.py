@@ -1,17 +1,20 @@
 """Jitsi Meet behind the shared HTTPS application proxy."""
 from __future__ import annotations
 
+import io
+import re
+import shlex
 import ipaddress
 import secrets
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from mlox.services.catalog_apps.docker import CatalogAppDockerService, _option
 
 
 @dataclass
 class JitsiDockerService(CatalogAppDockerService):
-    """Run Jitsi with open rooms and a directly published UDP media endpoint."""
+    """Run Jitsi with authenticated meeting organizers and guest participants."""
 
     public_url: str = ""
     jvb_udp: str | int = 10000
@@ -79,3 +82,54 @@ class JitsiDockerService(CatalogAppDockerService):
         # Compose starts processes; health polling establishes readiness.
         self.state = "starting"
         return True
+
+    @staticmethod
+    def _organizer_name(username):
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", username):
+            raise ValueError("Organizer usernames need 1-64 lowercase letters, digits, underscores or hyphens.")
+        return username
+
+    def _organizer_command(self, conn, command, *, password=None):
+        self._refresh_container_names()
+        container = shlex.quote(self.compose_service_names["prosody"])
+        # Passwords go through stdin, never argv, project fields or executor history.
+        stream = io.StringIO(password + "\n" + password + "\n") if password is not None else False
+        try:
+            result = conn.sudo(
+                f"docker exec -i {container} {command}", hide=True, warn=True,
+                pty=False, in_stream=stream, echo_stdin=False, timeout=30,
+            )
+        except Exception:
+            raise RuntimeError("Organizer operation failed; check the Prosody container and SSH connection.") from None
+        finally:
+            if stream is not False:
+                stream.close()
+        if result.exited:
+            # Do not echo remote output from commands handling passwords.
+            raise RuntimeError("Organizer operation failed; check the account and apply organizer access first.")
+        return result.stdout.strip()
+
+    def list_organizers(self, conn):
+        command = ("sh -c " + shlex.quote(
+            "if [ -d /config/data/meet%2ejitsi/accounts ]; then "
+            "find /config/data/meet%2ejitsi/accounts -maxdepth 1 -type f -name '*.dat' -printf '%f\n'; fi"
+        ))
+        output = self._organizer_command(conn, command)
+        return sorted(unquote(line[:-4]) for line in output.splitlines() if line.endswith(".dat"))
+
+    def manage_organizer(self, conn, *, action, username, password=""):
+        username = self._organizer_name(username)
+        verbs = {"add": "adduser", "reset": "passwd", "remove": "deluser"}
+        if action not in verbs:
+            raise ValueError("Unknown meeting organizer action.")
+        if action != "remove" and (len(password) < 12 or len(password) > 1024
+                                   or any(ord(char) < 32 or ord(char) == 127 for char in password)):
+            raise ValueError("Organizer passwords must be 12-1024 characters without control characters.")
+        command = ("prosodyctl --config /config/prosody.cfg.lua "
+                   + verbs[action] + " " + shlex.quote(username + "@meet.jitsi"))
+        self._organizer_command(conn, command, password=password if action != "remove" else None)
+
+    def apply_organizer_access(self, conn):
+        """Reconcile an existing deployment with organizer-only meeting creation."""
+        self.setup(conn)
+        self.spin_up(conn)
