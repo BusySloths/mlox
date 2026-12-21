@@ -335,7 +335,10 @@ def test_runtime_policy_verifier_checks_main_domain_and_jicofo(tmp_path, main_au
     }
 
     def sudo(command, **kwargs):
-        parts = shlex.split(command)
+        wrapper = shlex.split(command)
+        assert wrapper[:2] == ["sh", "-c"]
+        assert len(wrapper) == 3
+        parts = shlex.split(wrapper[2])
         results = []
         while parts:
             split = parts.index("&&") if "&&" in parts else len(parts)

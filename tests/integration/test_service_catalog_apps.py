@@ -4,7 +4,7 @@ from __future__ import annotations
 import shlex
 import os
 import socket
-import struct
+from concurrent.futures import ThreadPoolExecutor
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -83,7 +83,7 @@ def test_app_https_and_persistent_data_after_stop_restart_and_removal(deployed_a
     bundle, infra, service, volume_service, volume_path = deployed_app
     _wait_for_https(service, bundle)
     if service.service_config_id == "jitsi-stable-10741-docker":
-        _assert_jvb_stun(service, bundle)
+        _assert_jvb_udp_delivery(service, bundle)
     marker = f"{volume_path}/mlox-integration-persistence"
     with bundle.server.get_server_connection() as conn:
         _in_container(conn, service, volume_service, f"printf mlox-persisted > {shlex.quote(marker)}")
@@ -161,25 +161,50 @@ def test_managed_certificate_is_served_by_traefik(ubuntu_docker_server, monkeypa
             remove_service(infra, service.name)
 
 
-def _assert_jvb_stun(service, bundle):
-    """A STUN binding response proves round-trip UDP reachability to JVB."""
-    transaction = os.urandom(12)
-    packet = struct.pack("!HHI", 1, 0, 0x2112A442) + transaction
-    deadline = time.monotonic() + 90
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.settimeout(3)
-        while time.monotonic() < deadline:
-            sock.sendto(packet, (bundle.server.ip, int(service.jvb_udp)))
-            try:
-                reply, _ = sock.recvfrom(2048)
-            except socket.timeout:
-                continue
-            assert len(reply) >= 20
-            assert reply[4:20] == packet[4:20]
-            assert struct.unpack("!H", reply[:2])[0] == 0x0101
-            return
-    log_compose_diagnostics(service, bundle)
-    pytest.fail("JVB did not answer a STUN binding request on its published UDP port")
+def _assert_jvb_udp_delivery(service, bundle):
+    """Observe test packets inside JVB's network namespace without an ICE session."""
+    marker = "mlox-media-probe-" + os.urandom(12).hex()
+    script = (
+        "import socket,struct,time\n"
+        "sock=socket.socket(socket.AF_INET,socket.SOCK_RAW,socket.IPPROTO_UDP)\n"
+        "sock.settimeout(15)\n"
+        "deadline=time.monotonic()+15\n"
+        "while time.monotonic()<deadline:\n"
+        " packet=sock.recv(65535)\n"
+        " offset=(packet[0]&15)*4\n"
+        f" if struct.unpack('!H',packet[offset+2:offset+4])[0]=={int(service.jvb_udp)}"
+        f" and packet[offset+8:]=={marker.encode()!r}:\n"
+        "  print('media-packet-received');break\n"
+        "else: raise SystemExit('No matching UDP packet received')\n"
+    )
+
+    def capture():
+        with bundle.server.get_server_connection() as conn:
+            container = shlex.quote(service.compose_service_names["jvb"])
+            result = conn.sudo(
+                f"docker inspect --format '{{{{.State.Pid}}}}' {container}",
+                hide=True, warn=False, pty=False, in_stream=False, timeout=10,
+            )
+            pid = int(result.stdout.strip())
+            result = conn.sudo(
+                f"nsenter -t {pid} -n python3 -u -c {shlex.quote(script)}",
+                hide=True, warn=True, pty=False, in_stream=False, timeout=25,
+            )
+            return result
+
+    # A raw observer does not consume JVB's socket or require a fabricated STUN
+    # response: ICE replies are only meaningful after session negotiation.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(capture)
+        deadline = time.monotonic() + 25
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            while not future.done() and time.monotonic() < deadline:
+                sock.sendto(marker.encode(), (bundle.server.ip, int(service.jvb_udp)))
+                time.sleep(0.25)
+        result = future.result(timeout=30)
+    if not result.ok or "media-packet-received" not in result.stdout:
+        log_compose_diagnostics(service, bundle)
+        pytest.fail(f"UDP packets did not reach JVB's network namespace: {result.stderr.strip()}")
 
 
 @pytest.mark.parametrize("deployed_app", [

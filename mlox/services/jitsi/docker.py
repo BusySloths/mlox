@@ -175,7 +175,9 @@ class JitsiDockerService(CatalogAppDockerService):
         ):
             commands.append("docker exec " + shlex.quote(self.compose_service_names[name])
                             + " awk " + shlex.quote(program) + " " + shlex.quote(path))
-        result = conn.sudo(" && ".join(commands), hide=True, warn=True, pty=False,
+        # Keep both checks inside sudo; otherwise only the first docker command
+        # is elevated and the Jicofo check fails for non-docker-group users.
+        result = conn.sudo("sh -c " + shlex.quote(" && ".join(commands)), hide=True, warn=True, pty=False,
                            in_stream=False, timeout=10)
         return result.exited == 0
 
