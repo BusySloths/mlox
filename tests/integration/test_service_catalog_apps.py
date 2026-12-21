@@ -251,15 +251,29 @@ def test_jitsi_organizer_accounts_authentication_and_persistence(deployed_app):
 def _jitsi_bosh_session(url, domain):
     import xml.etree.ElementTree as ET
 
-    response = requests.post(url, data=(
+    deadline = time.monotonic() + 60
+    body = (
         "<body xmlns='http://jabber.org/protocol/httpbind' rid='1' "
         f"to='{domain}' xml:lang='en' wait='10' hold='1' "
         "xmlns:xmpp='urn:xmpp:xbosh' xmpp:version='1.0'/>"
-    ), headers={"Content-Type": "text/xml"}, verify=False, timeout=20)
-    response.raise_for_status()
-    root = ET.fromstring(response.text)
-    assert root.get("sid"), "Prosody did not establish a BOSH session"
-    return root.get("sid"), response
+    )
+    last = "No response"
+    while time.monotonic() < deadline:
+        try:
+            response = requests.post(url, data=body, headers={"Content-Type": "text/xml"},
+                                     verify=False, timeout=5)
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            last = type(exc).__name__
+        else:
+            if response.status_code not in {502, 503, 504}:
+                response.raise_for_status()
+                root = ET.fromstring(response.text)
+                assert root.get("sid"), "Prosody did not establish a BOSH session"
+                return root.get("sid"), response
+            last = f"HTTP {response.status_code}"
+        time.sleep(1)
+    pytest.fail(f"Prosody BOSH did not become ready after restart: {last}")
+
 
 
 def _jitsi_password_login(url, username, password):
