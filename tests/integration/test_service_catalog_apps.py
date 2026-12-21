@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import shlex
+import os
+import socket
+from concurrent.futures import ThreadPoolExecutor
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -20,11 +23,12 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture(params=[
+    ("jitsi-stable-10741-docker", "prosody", "/config"),
     ("catalog-app-memos-0.31.0-docker", "app", "/var/opt/memos"),
     ("catalog-app-etherpad-2.6.1-docker", "db", "/var/lib/postgresql/data"),
     ("catalog-app-wikijs-2.5.306-docker", "db", "/var/lib/postgresql/data"),
     ("catalog-app-roundcube-1.6.11-docker", "app", "/var/roundcube/db"),
-], ids=["memos", "etherpad", "wikijs", "roundcube"])
+], ids=["jitsi", "memos", "etherpad", "wikijs", "roundcube"])
 def deployed_app(request, ubuntu_docker_server):
     config_id, volume_service, volume_path = request.param
     config = load_service_config_by_id(config_id)
@@ -78,6 +82,8 @@ def _in_container(conn, service, service_name, command):
 def test_app_https_and_persistent_data_after_stop_restart_and_removal(deployed_app):
     bundle, infra, service, volume_service, volume_path = deployed_app
     _wait_for_https(service, bundle)
+    if service.service_config_id == "jitsi-stable-10741-docker":
+        _assert_jvb_udp_delivery(service, bundle)
     marker = f"{volume_path}/mlox-integration-persistence"
     with bundle.server.get_server_connection() as conn:
         _in_container(conn, service, volume_service, f"printf mlox-persisted > {shlex.quote(marker)}")
@@ -153,3 +159,134 @@ def test_managed_certificate_is_served_by_traefik(ubuntu_docker_server, monkeypa
             service.exec.docker_down(conn, f"{service.target_path}/{service.target_docker_script}", f"{service.target_path}/{service.target_docker_env}", remove_volumes=True)
         if infra.get_service(service.name):
             remove_service(infra, service.name)
+
+
+def _assert_jvb_udp_delivery(service, bundle):
+    """Observe test packets inside JVB's network namespace without an ICE session."""
+    marker = "mlox-media-probe-" + os.urandom(12).hex()
+    script = (
+        "import socket,struct,time\n"
+        "sock=socket.socket(socket.AF_INET,socket.SOCK_RAW,socket.IPPROTO_UDP)\n"
+        "sock.settimeout(15)\n"
+        "deadline=time.monotonic()+15\n"
+        "while time.monotonic()<deadline:\n"
+        " packet=sock.recv(65535)\n"
+        " offset=(packet[0]&15)*4\n"
+        f" if struct.unpack('!H',packet[offset+2:offset+4])[0]=={int(service.jvb_udp)}"
+        f" and packet[offset+8:]=={marker.encode()!r}:\n"
+        "  print('media-packet-received');break\n"
+        "else: raise SystemExit('No matching UDP packet received')\n"
+    )
+
+    def capture():
+        with bundle.server.get_server_connection() as conn:
+            container = shlex.quote(service.compose_service_names["jvb"])
+            result = conn.sudo(
+                f"docker inspect --format '{{{{.State.Pid}}}}' {container}",
+                hide=True, warn=False, pty=False, in_stream=False, timeout=10,
+            )
+            pid = int(result.stdout.strip())
+            result = conn.sudo(
+                f"nsenter -t {pid} -n python3 -u -c {shlex.quote(script)}",
+                hide=True, warn=True, pty=False, in_stream=False, timeout=25,
+            )
+            return result
+
+    # A raw observer does not consume JVB's socket or require a fabricated STUN
+    # response: ICE replies are only meaningful after session negotiation.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(capture)
+        deadline = time.monotonic() + 25
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            while not future.done() and time.monotonic() < deadline:
+                sock.sendto(marker.encode(), (bundle.server.ip, int(service.jvb_udp)))
+                time.sleep(0.25)
+        result = future.result(timeout=30)
+    if not result.ok or "media-packet-received" not in result.stdout:
+        log_compose_diagnostics(service, bundle)
+        pytest.fail(f"UDP packets did not reach JVB's network namespace: {result.stderr.strip()}")
+
+
+@pytest.mark.parametrize("deployed_app", [
+    ("jitsi-stable-10741-docker", "prosody", "/config"),
+], indirect=True)
+def test_jitsi_organizer_accounts_authentication_and_persistence(deployed_app):
+    """Verify account CRUD with real Prosody authentication through HTTPS."""
+    bundle, infra, service, _, _ = deployed_app
+    _wait_for_https(service, bundle)
+    with bundle.server.get_server_connection() as conn:
+        service._wait_for_organizer_access(conn)
+    url = service.service_urls["Web UI"] + "/http-bind"
+    first, second = "integration-password-one", "integration-password-two"
+    username = "mlox_test_organizer"
+    try:
+        # The primary XMPP domain must not advertise anonymous authentication.
+        features = _jitsi_bosh_session(url, "meet.jitsi")[1]
+        assert "ANONYMOUS" not in features.text
+        guest = _jitsi_bosh_session(url, "guest.meet.jitsi")[1]
+        assert "ANONYMOUS" in guest.text
+        with bundle.server.get_server_connection() as conn:
+            service.manage_organizer(conn, action="add", username=username, password=first)
+            assert username in service.list_organizers(conn)
+        assert _jitsi_password_login(url, username, first)
+        assert not _jitsi_password_login(url, username, second)
+        with bundle.server.get_server_connection() as conn:
+            service.manage_organizer(conn, action="reset", username=username, password=second)
+            service.spin_down(conn)
+            service.spin_up(conn)
+        _wait_for_https(service, bundle)
+        assert _jitsi_password_login(url, username, second)
+        assert not _jitsi_password_login(url, username, first)
+        with bundle.server.get_server_connection() as conn:
+            assert username in service.list_organizers(conn)
+            service.manage_organizer(conn, action="remove", username=username)
+            assert username not in service.list_organizers(conn)
+        assert not _jitsi_password_login(url, username, second)
+    finally:
+        with bundle.server.get_server_connection() as conn:
+            if username in service.list_organizers(conn):
+                service.manage_organizer(conn, action="remove", username=username)
+
+
+def _jitsi_bosh_session(url, domain):
+    import xml.etree.ElementTree as ET
+
+    deadline = time.monotonic() + 60
+    body = (
+        "<body xmlns='http://jabber.org/protocol/httpbind' rid='1' "
+        f"to='{domain}' xml:lang='en' wait='10' hold='1' "
+        "xmlns:xmpp='urn:xmpp:xbosh' xmpp:version='1.0'/>"
+    )
+    last = "No response"
+    while time.monotonic() < deadline:
+        try:
+            response = requests.post(url, data=body, headers={"Content-Type": "text/xml"},
+                                     verify=False, timeout=5)
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            last = type(exc).__name__
+        else:
+            if response.status_code not in {502, 503, 504}:
+                response.raise_for_status()
+                root = ET.fromstring(response.text)
+                assert root.get("sid"), "Prosody did not establish a BOSH session"
+                return root.get("sid"), response
+            last = f"HTTP {response.status_code}"
+        time.sleep(1)
+    pytest.fail(f"Prosody BOSH did not become ready after restart: {last}")
+
+
+
+def _jitsi_password_login(url, username, password):
+    import base64
+    import xml.etree.ElementTree as ET
+
+    sid, _ = _jitsi_bosh_session(url, "meet.jitsi")
+    payload = base64.b64encode((chr(0) + username + chr(0) + password).encode()).decode()
+    response = requests.post(url, data=(
+        f"<body xmlns='http://jabber.org/protocol/httpbind' rid='2' sid='{sid}'>"
+        "<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='PLAIN'>"
+        f"{payload}</auth></body>"
+    ), headers={"Content-Type": "text/xml"}, verify=False, timeout=20)
+    response.raise_for_status()
+    root = ET.fromstring(response.text)
+    return root.find("{urn:ietf:params:xml:ns:xmpp-sasl}success") is not None

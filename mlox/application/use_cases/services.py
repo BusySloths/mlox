@@ -98,7 +98,7 @@ def check_service_health(
     return OperationResult(
         True,
         0,
-        f"Service health checked: {status}.",
+        f"Service health checked: {status}." + (f" {health['detail']}" if health.get("detail") else ""),
         {"service": service, "health": health},
     )
 

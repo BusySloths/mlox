@@ -1,0 +1,96 @@
+services:
+  app:
+    image: jitsi/web:stable-10741
+    restart: unless-stopped
+    environment:
+      ENABLE_AUTH: '1'
+      AUTH_TYPE: internal
+      ENABLE_GUESTS: '1'
+      XMPP_GUEST_DOMAIN: guest.meet.jitsi
+      ENABLE_XMPP_WEBSOCKET: '1'
+      ENABLE_COLIBRI_WEBSOCKET: '1'
+      XMPP_SERVER: prosody
+      XMPP_DOMAIN: meet.jitsi
+      XMPP_AUTH_DOMAIN: auth.meet.jitsi
+      XMPP_MUC_DOMAIN: muc.meet.jitsi
+      XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.jitsi
+      DISABLE_HTTPS: '1'
+      ENABLE_HTTP_REDIRECT: '0'
+      ENABLE_LETSENCRYPT: '0'
+      XMPP_BOSH_URL_BASE: http://prosody:5280
+    volumes:
+    - jitsi-web:/config
+    depends_on:
+    - prosody
+  prosody:
+    image: jitsi/prosody:stable-10741
+    restart: unless-stopped
+    environment:
+      ENABLE_LOBBY: '1'
+      XMPP_MODULES: persistent_lobby
+      XMPP_MUC_MODULES: muc_wait_for_host
+      ENABLE_AUTH: '1'
+      AUTH_TYPE: internal
+      ENABLE_GUESTS: '1'
+      XMPP_GUEST_DOMAIN: guest.meet.jitsi
+      ENABLE_XMPP_WEBSOCKET: '1'
+      ENABLE_COLIBRI_WEBSOCKET: '1'
+      XMPP_SERVER: prosody
+      XMPP_DOMAIN: meet.jitsi
+      XMPP_AUTH_DOMAIN: auth.meet.jitsi
+      XMPP_MUC_DOMAIN: muc.meet.jitsi
+      XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.jitsi
+      JICOFO_AUTH_PASSWORD: ${JICOFO_AUTH_PASSWORD}
+      JVB_AUTH_PASSWORD: ${JVB_AUTH_PASSWORD}
+    volumes:
+    - jitsi-prosody:/config
+  jicofo:
+    image: jitsi/jicofo:stable-10741
+    restart: unless-stopped
+    environment:
+      JICOFO_AUTH_LIFETIME: 1 hour
+      JICOFO_ENABLE_AUTH: '1'
+      ENABLE_AUTO_LOGIN: '0'
+      ENABLE_AUTH: '1'
+      AUTH_TYPE: internal
+      ENABLE_GUESTS: '1'
+      XMPP_GUEST_DOMAIN: guest.meet.jitsi
+      ENABLE_XMPP_WEBSOCKET: '1'
+      ENABLE_COLIBRI_WEBSOCKET: '1'
+      XMPP_SERVER: prosody
+      XMPP_DOMAIN: meet.jitsi
+      XMPP_AUTH_DOMAIN: auth.meet.jitsi
+      XMPP_MUC_DOMAIN: muc.meet.jitsi
+      XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.jitsi
+      JICOFO_AUTH_PASSWORD: ${JICOFO_AUTH_PASSWORD}
+    volumes:
+    - jitsi-jicofo:/config
+    depends_on:
+    - prosody
+  jvb:
+    image: jitsi/jvb:stable-10741
+    restart: unless-stopped
+    environment:
+      ENABLE_AUTH: '1'
+      AUTH_TYPE: internal
+      ENABLE_GUESTS: '1'
+      XMPP_GUEST_DOMAIN: guest.meet.jitsi
+      ENABLE_XMPP_WEBSOCKET: '1'
+      ENABLE_COLIBRI_WEBSOCKET: '1'
+      XMPP_SERVER: prosody
+      XMPP_DOMAIN: meet.jitsi
+      XMPP_AUTH_DOMAIN: auth.meet.jitsi
+      XMPP_MUC_DOMAIN: muc.meet.jitsi
+      XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.jitsi
+      JVB_AUTH_PASSWORD: ${JVB_AUTH_PASSWORD}
+      JVB_DISABLE_STUN: '1'
+      JVB_WS_SERVER_ID: jvb
+    volumes:
+    - jitsi-jvb:/config
+    depends_on:
+    - prosody
+volumes:
+  jitsi-web: null
+  jitsi-prosody: null
+  jitsi-jicofo: null
+  jitsi-jvb: null

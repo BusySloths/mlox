@@ -57,6 +57,14 @@ class CatalogAppDockerService(AbstractService, AbstractAppService, AbstractHealt
         self.service_ports["Web UI"] = int(self.port)
         self.compose_service_names = {"Application": f"mlox-app-{self.port}", "Traefik": f"mlox-app-proxy-{self.port}"}
 
+    def get_proxy_endpoint(self, *, app_host: str, proxy_host: str) -> dict[str, str]:
+        endpoint = super().get_proxy_endpoint(app_host=app_host, proxy_host=proxy_host)
+        if endpoint:
+            # The bundled Traefik router matches its direct UI hostname. A remote
+            # gateway otherwise forwards the public domain and gets a backend 404.
+            endpoint["host_header"] = urlsplit(self.get_app_address()).hostname or ""
+        return endpoint
+
     def _load_secret(self):
         if not self.tls_secret_manager_uuid or not self.tls_secret_name:
             raise ValueError("TLS requires a secret-manager service UUID and secret name.")
@@ -167,7 +175,8 @@ class CatalogAppDockerService(AbstractService, AbstractAppService, AbstractHealt
         self.state = "un-initialized"
 
     def check(self, conn):
-        states = {name: self.exec.docker_service_state(conn, container) or "unknown" for name, container in self.compose_service_names.items()}
+        states = {name: str(self.exec.docker_service_state(conn, container) or "unknown").strip().lower()
+                  for name, container in self.compose_service_names.items()}
         if states and all(str(s).lower() == "running" for s in states.values()):
             status = "running"
         elif states and all(str(s).lower() in {"exited", "stopped", "dead"} for s in states.values()):

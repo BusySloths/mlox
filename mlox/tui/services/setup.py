@@ -20,6 +20,7 @@ def no_params(infra, bundle, config=None) -> TemplateFormSpec:
 
 
 def catalog_app(infra, bundle, config=None) -> TemplateFormSpec:
+    is_jitsi = str(getattr(config, "id", "")).startswith("jitsi-")
     is_roundcube = str(getattr(config, "id", "")).startswith("catalog-app-roundcube-")
     return TemplateFormSpec(
         title=f"Add {getattr(config, 'name', 'Application')}",
@@ -33,7 +34,11 @@ def catalog_app(infra, bundle, config=None) -> TemplateFormSpec:
             TemplateFieldSpec("imap_port", "IMAP port", kind="integer", default="143", min_value=1, max_value=65535),
             TemplateFieldSpec("smtp_server", "SMTP server", placeholder="tls://mail.example.org"),
             TemplateFieldSpec("smtp_port", "SMTP port", kind="integer", default="587", min_value=1, max_value=65535),
-        ] if is_roundcube else []),
+        ] if is_roundcube else []) + ([
+            TemplateFieldSpec("jitsi_public_url", "Jitsi public URL", required=False,
+                              placeholder="https://meet.example.org",
+                              help="For a separate app proxy, enter its browser-facing HTTPS URL; leave blank for IP:port."),
+        ] if is_jitsi else []),
         submit_label="Add Service",
         materialize=_materialize_catalog_app,
     )
@@ -49,6 +54,7 @@ def _materialize_catalog_app(values, infra):
         if not _valid_hostname(values.get("hostname", "").strip().lower().rstrip(".")):
             raise ValueError("Let's Encrypt requires a valid public hostname.")
     return {
+            "${JITSI_PUBLIC_URL}": values.get("jitsi_public_url", ""),
             "${APP_TLS_MODE}": mode,
             "${APP_TLS_SECRET_MANAGER_UUID}": manager_uuid,
             "${APP_TLS_SECRET_NAME}": secret_name,
@@ -610,6 +616,7 @@ SETUP_HANDLERS = {
     "catalog-app-roundcube-1.6.11-docker": catalog_app,
     "forgejo-17.0.2-docker": catalog_app,
     "hedgedoc-1.12.3-docker": catalog_app,
+    "jitsi-stable-10741-docker": catalog_app,
     "airflow-2.9.2-docker": no_params,
     "airflow-3.1.3-docker": no_params,
     "dev-terminal-0.1-beta": no_params,

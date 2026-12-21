@@ -4,7 +4,7 @@
 
 The authoritative, exhaustive list of services and servers bundled with MLOX. Generated from the YAML plugin configs; the single source of truth is those configs, not this page.
 
-**41 service configs, 9 server configs.**
+**42 service configs, 9 server configs.**
 
 ---
 
@@ -39,6 +39,7 @@ The authoritative, exhaustive list of services and servers bundled with MLOX. Ge
 | **Headlamp Dashboard** | newest | kubernetes | Headlamp is a web-based UI for managing Kubernetes clusters. |
 | **HedgeDoc** | 1.12.3 | docker | Write and edit Markdown documents together in real time in a web browser. |
 | **InfluxDB 3 Core** | 3.12.0-core | docker | Version-pinned InfluxDB 3 Core telemetry database. |
+| **Jitsi Meet** | stable-10741 | docker | Host video meetings with organizer accounts and guest joining. |
 | **KubeApps** | 3.0.0 | kubernetes | KubeApps is a web-based UI for managing Kubernetes applications. |
 | **Kubeflow** | 1.10.1 | kubernetes | A Kubernetes-native platform for machine learning workflows. |
 | **Kubernetes Dashboard** | 7.13.0 | kubernetes | Kubernetes Dashboard is a web-based UI for managing Kubernetes clusters. |

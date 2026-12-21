@@ -1170,7 +1170,7 @@ def test_services_check_health_updates_state_from_payload():
         name="svc",
         state="running",
         capabilities={ServiceCapability.HEALTH},
-        get_health=lambda conn: {"status": "failed", "healthy": False},
+        get_health=lambda conn: {"status": "failed", "healthy": False, "detail": "jvb=restarting"},
     )
     bundle = SimpleNamespace(
         server=SimpleNamespace(get_server_connection=lambda: _Connection())
@@ -1187,6 +1187,7 @@ def test_services_check_health_updates_state_from_payload():
     assert result.success
     assert service.state == "failed"
     assert result.data["health"]["status"] == "failed"
+    assert "jvb=restarting" in result.message
 
 
 def test_services_check_health_requires_capability():

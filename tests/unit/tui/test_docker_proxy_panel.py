@@ -113,3 +113,26 @@ async def _select_app_suggests_proxy_endpoint():
 
 def test_selecting_app_suggests_backend_without_disabling_tls_verification():
     asyncio.run(_select_app_suggests_proxy_endpoint())
+
+
+async def _retry_selected_acme_route():
+    app = ProxyApp()
+    app.service.routes = {'meet.example.org': {'backend': 'http://192.0.2.1:80', 'tls_mode': 'letsencrypt'}}
+    calls = []
+
+    def retry(**kwargs):
+        calls.append(kwargs)
+        return OperationResult(True, 0, 'Retry requested')
+
+    app.workspace.retry_proxy_certificate = retry
+    async with app.run_test(size=(120, 24)) as pilot:
+        await pilot.pause()
+        panel = app.query_one(DockerProxyPanel)
+        panel._run = lambda operation: panel._finish(operation(app.workspace))
+        await pilot.click('#proxy-certificate-retry')
+        assert calls == [{'name': 'proxy', 'hostname': 'meet.example.org'}]
+        assert 'meet.example.org' in app.service.routes
+
+
+def test_retry_selected_acme_route():
+    asyncio.run(_retry_selected_acme_route())
