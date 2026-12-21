@@ -1,8 +1,8 @@
 """Meeting organizer controls for Jitsi."""
 from textual import on
 from textual.app import ComposeResult
-from textual.containers import Horizontal, Vertical
-from textual.widgets import Button, DataTable, Static
+from textual.containers import HorizontalScroll, Vertical
+from textual.widgets import Button, DataTable, Input, Static
 
 from mlox.tui.template_forms import TemplateFieldSpec, TemplateFormSpec, TemplateSetupDialog
 
@@ -10,8 +10,7 @@ from mlox.tui.template_forms import TemplateFieldSpec, TemplateFormSpec, Templat
 class JitsiPanel(Vertical):
     DEFAULT_CSS = """
     JitsiPanel #jitsi-actions { height: auto; }
-    JitsiPanel #jitsi-account-actions { height: auto; }
-    JitsiPanel Button { margin-right: 1; }
+    JitsiPanel Button { margin-right: 1; width: auto; min-width: 0; }
     """
 
     def __init__(self, service):
@@ -21,13 +20,14 @@ class JitsiPanel(Vertical):
     def compose(self) -> ComposeResult:
         yield Static("Meeting organizers sign in to start meetings; guests wait for an organizer. "
                      "For an existing open deployment, apply organizer access first. "
-                     "Applying configuration briefly restarts changed Jitsi containers.")
-        with Horizontal(id="jitsi-actions"):
-            yield Button("Apply organizer access", id="jitsi-apply", variant="warning")
-            yield Button("Refresh organizers", id="jitsi-refresh")
-        with Horizontal(id="jitsi-account-actions"):
-            yield Button("Add organizer", id="jitsi-add")
-            yield Button("Reset password", id="jitsi-reset")
+                     "Applying access briefly restarts Jitsi containers.")
+        yield Static("Public meeting URL: use your gateway HTTPS URL when proxied; leave blank for direct IP:port.")
+        yield Input(value=self.service.public_url, placeholder="https://meet.example.org", id="jitsi-public-url")
+        with HorizontalScroll(id="jitsi-actions"):
+            yield Button("Apply access", id="jitsi-apply", variant="warning")
+            yield Button("Refresh", id="jitsi-refresh", variant="primary")
+            yield Button("Add organizer", id="jitsi-add", variant="success")
+            yield Button("Reset password", id="jitsi-reset", variant="warning")
             yield Button("Remove organizer", id="jitsi-remove", variant="error")
         table = DataTable(id="jitsi-organizers")
         table.cursor_type = "row"
@@ -37,7 +37,8 @@ class JitsiPanel(Vertical):
 
     @on(Button.Pressed, "#jitsi-apply")
     def apply_access(self):
-        self._run(lambda ws: ws.apply_jitsi_organizer_access(name=self.service.name))
+        public_url = self.query_one("#jitsi-public-url", Input).value.strip()
+        self._run(lambda ws: ws.apply_jitsi_organizer_access(name=self.service.name, public_url=public_url))
 
     @on(Button.Pressed, "#jitsi-refresh")
     def refresh_accounts(self):

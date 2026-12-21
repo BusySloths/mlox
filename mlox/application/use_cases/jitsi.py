@@ -3,7 +3,7 @@ from mlox.application.result import OperationResult
 from mlox.services.jitsi.docker import JitsiDockerService
 
 
-def organizer_operation(project, *, name, action, username="", password=""):
+def organizer_operation(project, *, name, action, username="", password="", public_url=None):
     service = project.infrastructure.get_service(name)
     if not isinstance(service, JitsiDockerService):
         return OperationResult(False, 1, "Jitsi service not found.")
@@ -13,8 +13,14 @@ def organizer_operation(project, *, name, action, username="", password=""):
     try:
         with bundle.server.get_server_connection() as conn:
             if action == "apply":
-                service.apply_organizer_access(conn)
-                return OperationResult(True, 0, "Organizer access applied; allow Jitsi to finish starting.")
+                options = {} if public_url is None else {"public_url": public_url}
+                service.apply_organizer_access(conn, **options)
+                backend = service.service_urls.get("Web UI", "")
+                return OperationResult(
+                    True, 0, f"Organizer configuration verified for {backend or service.name}. "
+                    "Test a new room in a private browser window.",
+                    {"backend": backend, "public_url": service.public_url},
+                )
             if action == "list":
                 return OperationResult(True, 0, "Meeting organizers retrieved.",
                                        {"organizers": service.list_organizers(conn)})

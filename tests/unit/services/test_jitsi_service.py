@@ -248,11 +248,16 @@ def test_failed_account_operation_does_not_expose_remote_password_echo():
 def test_apply_organizer_access_reconciles_old_deployment_without_changing_credentials_or_path():
     service = make_service()
     original = service.target_path, service.jvb_password, service.jicofo_password
-    service.apply_organizer_access(SimpleNamespace(host="192.0.2.1"))
+    calls = []
+    service.exec.docker_restart = lambda *args, **kwargs: calls.append((args, kwargs)) or ""
+    service._wait_for_organizer_access = lambda conn: calls.append("verified")
+    service.apply_organizer_access(SimpleNamespace(host="192.0.2.1"), public_url="https://meet.example.org")
     config = yaml.safe_load(service.exec.files[f"{service.target_path}/docker-compose.yaml"])
     assert config["services"]["jicofo"]["environment"]["JICOFO_ENABLE_AUTH"] == "1"
     assert (service.target_path, service.jvb_password, service.jicofo_password) == original
-    assert service.exec.up == [(f"{service.target_path}/docker-compose.yaml", f"{service.target_path}/service.env")]
+    assert calls[0][1] == {"force_recreate": True}
+    assert calls[1] == "verified"
+    assert config["services"]["app"]["environment"]["PUBLIC_URL"] == "https://meet.example.org"
     assert service.exec.down == []
 
 
@@ -295,3 +300,60 @@ def test_account_password_waits_for_sudo_and_prosody_prompts(tmp_path):
     service = make_service()
     service.manage_organizer(SimpleNamespace(sudo=sudo), action="add",
                              username="alice", password="organizer-only-123")
+
+
+def test_organizer_policy_uses_server_side_waiting_room_modules():
+    _, config, _, _ = make_service()._configuration(SimpleNamespace(host="192.0.2.1"))
+    env = config["services"]["prosody"]["environment"]
+    assert env["ENABLE_LOBBY"] == "1"
+    assert env["XMPP_MODULES"] == "persistent_lobby"
+    assert env["XMPP_MUC_MODULES"] == "muc_wait_for_host"
+
+
+def test_apply_cannot_succeed_when_runtime_policy_is_missing():
+    service = make_service()
+    service._organizer_access_ready = lambda conn: False
+    with pytest.raises(RuntimeError, match="could not be verified"):
+        service._wait_for_organizer_access(None, attempts=1)
+
+
+@pytest.mark.parametrize("main_auth, enabled, expected", [
+    ("internal_hashed", "true", True), ("jitsi-anonymous", "true", False),
+    ("internal_hashed", "false", False),
+])
+def test_runtime_policy_verifier_checks_main_domain_and_jicofo(tmp_path, main_auth, enabled, expected):
+    import shlex
+    import subprocess
+    files = {
+        "/config/conf.d/jitsi-meet.cfg.lua": (
+            f'VirtualHost "meet.jitsi"\n authentication = "{main_auth}"\n'
+            'modules_enabled = { "persistent_lobby"; }\n'
+            'VirtualHost "auth.meet.jitsi"\n authentication = "internal_hashed"\n'
+            'Component "muc.meet.jitsi" "muc"\n modules_enabled = { "muc_wait_for_host"; }\n'
+        ),
+        "/config/jicofo.conf": f'jicofo {{\n authentication {{\n enabled = {enabled}\n type = XMPP\n }}\n}}',
+    }
+
+    def sudo(command, **kwargs):
+        parts = shlex.split(command)
+        results = []
+        while parts:
+            split = parts.index("&&") if "&&" in parts else len(parts)
+            chunk, parts = parts[:split], parts[split + 1:]
+            assert chunk[:2] == ["docker", "exec"]
+            path = tmp_path / ("prosody.cfg" if "prosody" in chunk[2] else "jicofo.conf")
+            path.write_text(files[chunk[-1]])
+            results.append(subprocess.run(["awk", chunk[-2], str(path)], capture_output=True).returncode)
+        return SimpleNamespace(exited=0 if all(code == 0 for code in results) else 1)
+
+    assert make_service()._organizer_access_ready(SimpleNamespace(sudo=sudo)) is expected
+
+
+def test_apply_reports_failed_recreation_without_claiming_verified_policy():
+    service = make_service()
+    service.exec.docker_restart = lambda *args, **kwargs: None
+    verified = []
+    service._wait_for_organizer_access = lambda conn: verified.append(True)
+    with pytest.raises(RuntimeError, match="Could not recreate"):
+        service.apply_organizer_access(SimpleNamespace(host="192.0.2.1"))
+    assert not verified

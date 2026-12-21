@@ -2,7 +2,7 @@ import asyncio
 from types import SimpleNamespace
 
 from textual.app import App
-from textual.widgets import DataTable
+from textual.widgets import Button, DataTable, Input
 
 from mlox.application.result import OperationResult
 from mlox.tui.services.jitsi import JitsiPanel
@@ -20,7 +20,7 @@ class JitsiApp(App):
         )
 
     def compose(self):
-        yield JitsiPanel(SimpleNamespace(name="jitsi"))
+        yield JitsiPanel(SimpleNamespace(name="jitsi", public_url=""))
 
     def add(self, **kwargs):
         self.calls.append(kwargs)
@@ -39,8 +39,13 @@ async def exercise_panel():
         panel._run = lambda operation: panel._finish(operation(app.workspace))
         panel.refresh_accounts()
         assert panel.query_one("#jitsi-organizers", DataTable).row_count == 1
+        buttons = [panel.query_one("#" + name, Button) for name in
+                   ("jitsi-apply", "jitsi-refresh", "jitsi-add", "jitsi-reset", "jitsi-remove")]
+        assert len({button.region.y for button in buttons}) == 1
+        assert [button.variant for button in buttons] == ["warning", "primary", "success", "warning", "error"]
+        panel.query_one("#jitsi-public-url", Input).value = "https://meet.example.org"
         panel.apply_access()
-        assert app.calls == [{"apply": {"name": "jitsi"}}]
+        assert app.calls == [{"apply": {"name": "jitsi", "public_url": "https://meet.example.org"}}]
         panel._account_values("add", {"username": "alice", "password": "private-password", "confirm": "different"})
         assert len(app.calls) == 1
         panel._account_values("add", {"username": "alice", "password": "private-password", "confirm": "private-password"})

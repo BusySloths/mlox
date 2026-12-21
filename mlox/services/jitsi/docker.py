@@ -5,6 +5,7 @@ import re
 import shlex
 import ipaddress
 import secrets
+import time
 from dataclasses import dataclass, field
 from urllib.parse import unquote, urlsplit
 
@@ -24,14 +25,7 @@ class JitsiDockerService(CatalogAppDockerService):
 
     def __post_init__(self):
         super().__post_init__()
-        self.public_url = _option(self.public_url).rstrip("/")
-        if self.public_url:
-            parsed = urlsplit(self.public_url)
-            if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
-                    or parsed.path or parsed.query or parsed.fragment):
-                raise ValueError("Jitsi public URL must be an HTTPS origin without a path or credentials.")
-            if parsed.port is not None and not 1 <= parsed.port <= 65535:
-                raise ValueError("Invalid Jitsi public URL port.")
+        self.public_url = self._public_origin(self.public_url)
         self._refresh_container_names()
         self.jvb_udp = int(self.jvb_udp)
         if not 1 <= self.jvb_udp <= 65535:
@@ -39,6 +33,18 @@ class JitsiDockerService(CatalogAppDockerService):
         self.jicofo_password = self.jicofo_password or secrets.token_urlsafe(24)
         self.jvb_password = self.jvb_password or secrets.token_urlsafe(24)
         self.service_ports["JVB UDP"] = self.jvb_udp
+
+    @staticmethod
+    def _public_origin(value):
+        public_url = _option(value).rstrip("/")
+        if public_url:
+            parsed = urlsplit(public_url)
+            if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+                    or parsed.path or parsed.query or parsed.fragment):
+                raise ValueError("Jitsi public URL must be an HTTPS origin without a path or credentials.")
+            if parsed.port is not None and not 1 <= parsed.port <= 65535:
+                raise ValueError("Invalid Jitsi public URL port.")
+        return public_url
 
     def _refresh_container_names(self):
         self.compose_service_names = {
@@ -143,7 +149,55 @@ class JitsiDockerService(CatalogAppDockerService):
                    + verbs[action] + " " + shlex.quote(username + "@meet.jitsi"))
         self._organizer_command(conn, command, password=password if action != "remove" else None)
 
-    def apply_organizer_access(self, conn):
-        """Reconcile an existing deployment with organizer-only meeting creation."""
+    def _organizer_access_ready(self, conn):
+        self._refresh_container_names()
+        # Inspect only policy flags, never copy files containing component secrets.
+        prosody_policy = (
+            '/^VirtualHost "meet[.]jitsi"/ {main=1;next} '
+            '/^(VirtualHost|Component) / {main=0} '
+            'main && /authentication = "internal_hashed"/ {auth=1} '
+            'main && /"persistent_lobby"/ {lobby=1} '
+            '/^Component "muc[.]meet[.]jitsi"/ {muc=1;next} '
+            '/^(VirtualHost|Component) / {muc=0} '
+            'muc && /"muc_wait_for_host"/ {wait=1} '
+            'END {exit !(auth && lobby && wait)}'
+        )
+        jicofo_policy = (
+            '/^[[:space:]]*authentication[[:space:]]*[{]/ {auth=1;next} '
+            'auth && /enabled[[:space:]]*=[[:space:]]*true/ {enabled=1} '
+            'auth && /type[[:space:]]*=[[:space:]]*XMPP/ {xmpp=1} '
+            'auth && /[}]/ {auth=0} END {exit !(enabled && xmpp)}'
+        )
+        commands = []
+        for name, program, path in (
+            ("prosody", prosody_policy, "/config/conf.d/jitsi-meet.cfg.lua"),
+            ("jicofo", jicofo_policy, "/config/jicofo.conf"),
+        ):
+            commands.append("docker exec " + shlex.quote(self.compose_service_names[name])
+                            + " awk " + shlex.quote(program) + " " + shlex.quote(path))
+        result = conn.sudo(" && ".join(commands), hide=True, warn=True, pty=False,
+                           in_stream=False, timeout=10)
+        return result.exited == 0
+
+    def _wait_for_organizer_access(self, conn, *, attempts=30, interval=2):
+        for attempt in range(attempts):
+            if self._organizer_access_ready(conn):
+                return
+            if attempt + 1 < attempts:
+                time.sleep(interval)
+        raise RuntimeError("Organizer access could not be verified in the running Prosody/Jicofo configuration. "
+                           "Check their logs; guest meeting creation is not confirmed restricted.")
+
+    def apply_organizer_access(self, conn, *, public_url=None):
+        """Recreate and verify organizer enforcement for an existing deployment."""
+        if public_url is not None:
+            self.public_url = self._public_origin(public_url)
         self.setup(conn)
-        self.spin_up(conn)
+        result = self.exec.docker_restart(
+            conn, f"{self.target_path}/{self.target_docker_script}",
+            f"{self.target_path}/{self.target_docker_env}", force_recreate=True,
+        )
+        if result is None:
+            raise RuntimeError("Could not recreate Jitsi containers to apply organizer access.")
+        self.state = "starting"
+        self._wait_for_organizer_access(conn)

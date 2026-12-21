@@ -54,7 +54,8 @@ SERVICE_COMMANDS = (
     WorkspaceCommand(
         name="jitsi-organizer-access", method="apply_jitsi_organizer_access",
         help="Apply organizer authentication to an existing Jitsi deployment.", renderer=render_message,
-        parameters=(CliParameter("name", "Jitsi service name"),),
+        parameters=(CliParameter("name", "Jitsi service name"),
+                    CliParameter("public_url", "Browser-facing HTTPS origin when using a gateway")),
     ),
     WorkspaceCommand(name="proxy-routes", method="list_proxy_routes", help="List routes on a Docker reverse proxy.",
         parameters=(CliParameter("name", "Proxy service name"),), renderer=render_inspection),

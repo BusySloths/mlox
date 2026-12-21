@@ -65,8 +65,9 @@ setup/reconciliation of the Compose stack and are separate from health detection
 ## Meeting organizers
 
 In the Jitsi settings panel, choose **Apply organizer access** for an existing
-deployment created with open rooms. This regenerates the stack's configuration
-and reconciles containers in place, briefly interrupting meetings while preserving
+deployment created with open rooms. Set **Public meeting URL** to your gateway
+origin (for example https://meet.example.org) when proxied. This regenerates the
+stack's configuration and recreates containers, briefly interrupting meetings while preserving
 volumes, account data and certificates. Wait for Check Health to succeed before
 adding accounts. New deployments already require organizers.
 
@@ -111,3 +112,18 @@ echo, so the organizer password cannot be consumed as a sudo password.
 If provisioning fails, MLOX reports the management command's exit code and
 redacted stdout/stderr. These diagnostics are in the MLOX result message;
 the Prosody container log may only show its normal startup events.
+
+
+Applying organizer access now verifies the generated Prosody main-domain
+authentication, persistent-lobby/wait-for-organizer modules and Jicofo XMPP
+authentication before reporting success. Missing/stale configuration produces
+an error instead. The policy uses the built-in persistent_lobby and
+muc_wait_for_host modules to hold guests server-side until an organizer joins,
+in addition to Jicofo authentication. No custom authentication module is added.
+
+The welcome page and prejoin screen remain public. To test meeting creation,
+use a new room name in a private browser window with no organizer already in
+the room. Existing rooms that an organizer has opened can accept guests by
+design. After setting a public URL, config.js should advertise that origin for
+BOSH/websocket signaling. If it still advertises an old IP:port, check whether
+the gateway route targets the same Jitsi installation shown by Apply access.

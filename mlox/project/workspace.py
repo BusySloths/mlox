@@ -902,8 +902,11 @@ class ProjectWorkspace:
     def remove_jitsi_organizer(self, *, name: str, username: str) -> OperationResult[dict[str, Any]]:
         return jitsi.organizer_operation(self._state, name=name, action="remove", username=username)
 
-    def apply_jitsi_organizer_access(self, *, name: str) -> OperationResult[dict[str, Any]]:
-        return self._mutate(lambda: jitsi.organizer_operation(self._state, name=name, action="apply"))
+    def apply_jitsi_organizer_access(
+        self, *, name: str, public_url: str | None = None
+    ) -> OperationResult[dict[str, Any]]:
+        return self._mutate(lambda: jitsi.organizer_operation(
+            self._state, name=name, action="apply", public_url=public_url))
 
     def list_proxy_routes(self, *, name: str) -> OperationResult[dict[str, Any]]:
         return docker_proxy.list_routes(self._state, name=name)

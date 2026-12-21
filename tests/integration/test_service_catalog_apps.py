@@ -189,6 +189,8 @@ def test_jitsi_organizer_accounts_authentication_and_persistence(deployed_app):
     """Verify account CRUD with real Prosody authentication through HTTPS."""
     bundle, infra, service, _, _ = deployed_app
     _wait_for_https(service, bundle)
+    with bundle.server.get_server_connection() as conn:
+        service._wait_for_organizer_access(conn)
     url = service.service_urls["Web UI"] + "/http-bind"
     first, second = "integration-password-one", "integration-password-two"
     username = "mlox_test_organizer"

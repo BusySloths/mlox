@@ -26,6 +26,9 @@ services:
     image: jitsi/prosody:stable-10741
     restart: unless-stopped
     environment:
+      ENABLE_LOBBY: '1'
+      XMPP_MODULES: persistent_lobby
+      XMPP_MUC_MODULES: muc_wait_for_host
       ENABLE_AUTH: '1'
       AUTH_TYPE: internal
       ENABLE_GUESTS: '1'
